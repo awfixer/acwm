@@ -330,7 +330,14 @@ export fn check_key_binding_conflicts(config: *c.Config) callconv(.c) bool {
     // Copies user-defined bindings (line number > 0), bounded so a
     // pathological config cannot turn the grouped pairwise check into a
     // session freeze inside the event loop.
-    const raw = c.malloc(@min(n, CONFLICT_CHECK_MAX) * @sizeOf(c.KeyBinding)) orelse return false;
+    //
+    // Zig 0.17 gives `@min(n, CONFLICT_CHECK_MAX)` a bounded type (u13
+    // here). Widen it before multiplying: a u13 * comptime_int product
+    // overflows, so the default config's 57 bindings allocated 16 bytes
+    // and the copy corrupted the heap.
+    const elem_size: usize = @sizeOf(c.KeyBinding);
+    const checked_count: usize = @min(n, CONFLICT_CHECK_MAX);
+    const raw = c.malloc(checked_count * elem_size) orelse return false;
     defer c.free(raw);
     const binds: [*]c.KeyBinding = @ptrCast(@alignCast(raw));
 
@@ -610,4 +617,20 @@ test "keybind conflicts: fewer than two user bindings short-circuit" {
 
     config.key_bindings_count = 1;
     try testing.expect(!check_key_binding_conflicts(&config));
+}
+
+test "keybind conflicts: 60 bindings size the scan past a u13" {
+    // Regression: @min(count, MAX) is u13. 60 bindings * sizeof(KeyBinding)
+    // exceeds 8191 bytes, so sizing the scan copy with that product
+    // overflowed (panic in safe modes, heap corruption in ReleaseFast).
+    resetStub();
+    var config: c.Config = std.mem.zeroes(c.Config);
+    var arr: [60]c.KeyBinding = undefined;
+    for (&arr, 0..) |*b, i| {
+        b.* = keyBinding(MOD_CTRL, @intCast(1000 + i), "default", 1, false, false);
+    }
+    config.key_bindings = &arr;
+    config.key_bindings_count = arr.len;
+    try testing.expect(!check_key_binding_conflicts(&config));
+    try testing.expectEqual(@as(c_int, 0), stub_error_count);
 }
