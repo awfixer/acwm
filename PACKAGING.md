@@ -25,8 +25,8 @@ Each release attaches all of the following:
 |---|---|---|
 | `acwm-<ver>.tar.gz` | source | Used by all source recipes |
 | `acwm-<ver>.scm` | Guix recipe | Copy of the repository `acwm.scm` |
-| `acwm-<ver>-1.v4.<arch>.rpm` | RPM v4 | Fedora 45 build, v4 package format |
-| `acwm-<ver>-1.v6.<arch>.rpm` | RPM v6 | Fedora 45 build, v6 package format |
+| `acwm-<ver>-1.v4.<arch>.rpm` | RPM v4 | Fedora 46 build, v4 package format |
+| `acwm-<ver>-1.v6.<arch>.rpm` | RPM v6 | Fedora 46 build, v6 package format |
 | `acwm-<ver>_1.<arch>.xbps` | Void XBPS | Built in a Void glibc container; no tray/portal (Void has no libsystemd) |
 | `acwm-<ver>-gentoo-overlay.tar.gz` | Gentoo overlay | Ebuild, metadata and generated Manifest |
 | `acwm-<ver>-void-template` | Void template | Checksum-correct template for the release tarball |
@@ -37,7 +37,7 @@ tarball is published because Nix store closures are not relocatable.
 
 ### RPM v4 and v6
 
-Both RPM variants are built from the same source and spec on Fedora 45. The
+Both RPM variants are built from the same source and spec on Fedora 46. The
 only difference is the package format:
 
 - **v4** is emitted with `rpmbuild --define '_rpmformat 4'` for consumers
@@ -46,7 +46,7 @@ only difference is the package format:
   tags.
 
 The v4 RPM is not a promise of Enterprise Linux 9 compatibility: the binary
-is still linked against Fedora 45 libraries. Build in an older target
+is still linked against Fedora 46 libraries. Build in an older target
 container if you need an older glibc baseline.
 
 ## Installing
