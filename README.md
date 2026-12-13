@@ -4,7 +4,7 @@
   <h1>acwm</h1>
 
   <p><b>A</b> fast, practical Wayland compositor with a built-in status bar,
-  native secrets and its own greeter — being ported to <b>Zig</b>.</p>
+  native secrets and its own greeter — written in <b>Zig</b>.</p>
 
   <p><code>v0.1.1</code> · GPL-3.0 · Linux / wlroots 0.20</p>
 </div>
@@ -117,16 +117,17 @@ Full documentation lives in [`docs/`](docs/) — configuration reference
 [greetd greeter](docs/configuration/greetd.md), Nix module options
 (`docs/nix-options.md`).
 
-## Status: the Zig port
+## Status
 
-The compositor core is now Zig. Every first-party compositor module —
+The compositor core is Zig. Every first-party compositor module —
 config, IPC, layout, input, protocols, bar/tray, overview, switcher,
 animation, monitor/client management, main setup/runtime — lives in Zig
-behind the original C ABI, with 736 unit tests:
+behind the original C ABI, with 742 unit tests:
 
 ```bash
-zig build test   # unit tests
-zig build        # compositor + all clients
+zig build test           # unit tests
+zig build headless-test  # headless integration smoke test
+zig build                # compositor + all clients
 ```
 
 The Zig build is the only build system; meson has been removed and the nix
@@ -139,6 +140,11 @@ There is no first-party C left: `acwm-msg`, `acwm-nag`, `acwm-launch`,
 zig-wayland; the other clients use the libwayland client API through
 `client_ffi`. `zig-wayland` is vendored under `vendor/zig-wayland` so
 source and distro builds stay offline.
+
+The work that remains is the session layer around the compositor: a
+headless test harness, the dock and wallpaper shell, notifications,
+clipboard history, lock and polkit UI, the greeter user list, and the
+rest of `acwm-portal`. [ROADMAP.md](ROADMAP.md) tracks it.
 
 ## License
 
