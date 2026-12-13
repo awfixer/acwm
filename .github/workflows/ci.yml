@@ -39,10 +39,6 @@ jobs:
       - name: Build package
         run: nix build .#acwm --print-build-logs
 
-      - name: Headless smoke test
-        timeout-minutes: 10
-        run: timeout 9m nix develop -c bash tests/integration/headless-smoke.sh result/bin/acwm result/bin/acwm-msg result/etc/acwm/config.conf
-
       - name: Run Zig tests
         timeout-minutes: 40
         run: timeout 35m nix develop -c zig build test
@@ -50,6 +46,42 @@ jobs:
       - name: Run Zig tests (ReleaseSafe)
         timeout-minutes: 90
         run: timeout 80m nix develop -c zig build test -Doptimize=ReleaseSafe
+
+  # scenefx only has a GLES2 renderer. Depot's runner kernel has no udmabuf
+  # module, so the software-rendered smoke test runs on a GitHub-hosted
+  # Ubuntu runner, where linux-modules-extra can provide it.
+  smoke:
+    name: headless smoke test
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Enable udmabuf (software renderer allocator)
+        run: |
+          # Ubuntu 7.0 runners ship the module in linux-modules; older
+          # Azure kernels keep it in linux-modules-extra.
+          if ! sudo modprobe udmabuf 2>/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y "linux-modules-extra-$(uname -r)" || true
+            sudo modprobe udmabuf
+          fi
+          sudo chmod 666 /dev/udmabuf
+          ls -l /dev/udmabuf
+
+      - name: Build package
+        run: nix build .#acwm --print-build-logs
+
+      - name: Headless smoke test
+        timeout-minutes: 10
+        run: timeout 9m nix develop -c bash tests/integration/headless-smoke.sh result/bin/acwm result/bin/acwm-msg result/etc/acwm/config.conf
 
   fmt:
     name: zig fmt

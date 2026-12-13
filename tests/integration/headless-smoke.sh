@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Headless integration smoke test (ROADMAP Phase 1).
 #
-# Boots acwm on the wlroots headless backend with the pixman renderer,
-# waits for its readiness pipe, and drives acwm-msg. No GPU, session,
-# DBus, or seat is required.
+# Boots acwm on the wlroots headless backend with the software GLES2
+# renderer (llvmpipe), waits for its readiness pipe, and drives acwm-msg.
+# No GPU, session, DBus, or seat is required.
 #
 # Usage: headless-smoke.sh [acwm] [acwm-msg] [config]
 # The binaries default to zig-out/bin; the config defaults to the shipped
@@ -63,10 +63,37 @@ if [ ! -r "$config" ]; then
     exit 1
 fi
 
+# wlroots falls back to a tiny built-in cursor when no theme resolves, and
+# llvmpipe's SIMD path faults on that image's row pitch. Layer a real theme
+# over the config under test so the software renderer path is stable.
+config_abs=$(realpath "$config")
+config=$tmp/config.overlay.conf
+{
+    printf 'source=%s\n' "$config_abs"
+    printf 'cursor_theme=Adwaita\n'
+    printf 'cursor_size=24\n'
+} >"$config"
+
 export XDG_RUNTIME_DIR="$tmp/run"
 export HOME="$tmp/home"
 export WLR_BACKENDS=headless
-export WLR_RENDERER=pixman
+# scenefx's renderer is GLES2-only. Use the GPU when a DRM render node
+# exists; otherwise force Mesa's software EGL device, which needs no GPU and
+# no DRM node.
+if [ -n "${WLR_RENDERER_FORCE_SOFTWARE:-}" ] || ! ls /dev/dri/renderD* >/dev/null 2>&1; then
+    export WLR_RENDERER_FORCE_SOFTWARE=1
+    export WLR_RENDERER_ALLOW_SOFTWARE=1
+    # With a DMA-BUF-only renderer and no DRM fd, wlroots' udmabuf allocator
+    # is the only one that can allocate output buffers.
+    if [ ! -e /dev/udmabuf ]; then
+        echo "headless-smoke: no DRM render node and no /dev/udmabuf;" >&2
+        echo "headless-smoke: load it with: sudo modprobe udmabuf" >&2
+        exit 1
+    fi
+fi
+# Mesa's on-disk shader cache races/crashes under llvmpipe in the CI sandbox,
+# and the test has no use for a persistent cache anyway.
+export MESA_SHADER_CACHE_DISABLE=true
 export WLR_HEADLESS_OUTPUTS=1
 
 "$acwm" -c "$config" -r 3 3>"$tmp/ready" >"$tmp/acwm.out" 2>"$tmp/acwm.err" &

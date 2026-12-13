@@ -623,40 +623,22 @@ pub export var stub_lh: i32 = 0;
 pub export var stub_name_calls: c_int = 0;
 pub export var stub_desc_calls: c_int = 0;
 pub export var stub_output_done_calls: c_int = 0;
-// tests/xdg_output_stub.c:69:6: warning: TODO unable to translate variadic function, demoted to extern
-export fn wl_resource_post_event(r: [*c]struct_wl_resource, opcode: u32, ...) callconv(.c) void {
-    var ap = @cVaStart();
-    defer @cVaEnd(&ap);
-    if (r == stub_wl_output_resource) {
-        stub_output_done_calls += 1;
-        return;
-    }
-    switch (opcode) {
-        @as(u32, @intCast(cc.ZXDG_OUTPUT_V1_LOGICAL_POSITION)) => {
-            stub_pos_calls += 1;
-            stub_lx = @cVaArg(&ap, c_int);
-            stub_ly = @cVaArg(&ap, c_int);
-        },
-        @as(u32, @intCast(cc.ZXDG_OUTPUT_V1_LOGICAL_SIZE)) => {
-            stub_size_calls += 1;
-            stub_lw = @cVaArg(&ap, c_int);
-            stub_lh = @cVaArg(&ap, c_int);
-        },
-        @as(u32, @intCast(cc.ZXDG_OUTPUT_V1_DONE)) => stub_done_calls += 1,
-        @as(u32, @intCast(cc.ZXDG_OUTPUT_V1_NAME)) => stub_name_calls += 1,
-        @as(u32, @intCast(cc.ZXDG_OUTPUT_V1_DESCRIPTION)) => stub_desc_calls += 1,
-        else => {},
-    }
-}
+pub export const stub_op_logical_position: u32 = @intCast(cc.ZXDG_OUTPUT_V1_LOGICAL_POSITION);
+pub export const stub_op_logical_size: u32 = @intCast(cc.ZXDG_OUTPUT_V1_LOGICAL_SIZE);
+pub export const stub_op_done: u32 = @intCast(cc.ZXDG_OUTPUT_V1_DONE);
+pub export const stub_op_name: u32 = @intCast(cc.ZXDG_OUTPUT_V1_NAME);
+pub export const stub_op_description: u32 = @intCast(cc.ZXDG_OUTPUT_V1_DESCRIPTION);
+// wl_resource_post_event is variadic; tests/support/xdg_output_va.c defines
+// it and reads these counters.
 pub export var stub_error_calls: c_int = 0;
-// tests/xdg_output_stub.c:90:6: warning: TODO unable to translate variadic function, demoted to extern
-export fn acwm_error_impl(log: bool, v: enum_wlr_log_importance, f: [*c]const u8, l: c_int, fmt: [*c]const u8, ...) callconv(.c) void {
+export fn stub_acwm_error_impl(log: bool, v: c_uint, f: [*c]const u8, l: c_int, fmt: [*c]const u8, message: [*c]const u8) callconv(.c) void {
     _ = log;
     _ = v;
     _ = f;
     _ = l;
     _ = fmt;
     stub_error_calls += 1;
+    _ = message;
 }
 pub export const zxdg_output_v1_interface: struct_wl_interface = struct_wl_interface{
     .name = null,
@@ -675,7 +657,8 @@ pub export const zxdg_output_manager_v1_interface: struct_wl_interface = struct_
     .events = null,
 };
 
-export fn acwm_error_untagged(verbosity: c_uint, fmt: [*c]const u8, ...) callconv(.c) void {
+export fn stub_acwm_error_untagged(verbosity: c_uint, fmt: [*c]const u8, message: [*c]const u8) callconv(.c) void {
     _ = verbosity;
     _ = fmt;
+    _ = message;
 }

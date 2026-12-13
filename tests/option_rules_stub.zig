@@ -73,20 +73,21 @@ pub export fn animation_type_from_string(arg_value: [*c]const u8) i32 {
     return stub_anim_type_return;
 }
 
-extern "c" fn vsnprintf(buf: [*c]u8, size: usize, fmt: [*c]const u8, ap: [*c]std.lang.VaList) c_int;
-
-export fn acwm_error_impl(log: bool, verbosity: c_uint, file: [*c]const u8, line: c_int, fmt: [*c]const u8, ...) callconv(.c) void {
+export fn stub_acwm_error_impl(log: bool, verbosity: c_uint, file: [*c]const u8, line: c_int, fmt: [*c]const u8, message: [*c]const u8) callconv(.c) void {
     _ = log;
     _ = verbosity;
     _ = file;
     _ = line;
-    var ap = @cVaStart();
-    defer @cVaEnd(&ap);
-    _ = vsnprintf(&stub_last_error, @sizeOf(@TypeOf(stub_last_error)), fmt, @ptrCast(&ap));
+    _ = fmt;
+    const msg = std.mem.span(message);
+    const n = @min(msg.len, stub_last_error.len - 1);
+    @memcpy(stub_last_error[0..n], msg[0..n]);
+    stub_last_error[n] = 0;
     stub_error_count += 1;
 }
 
-export fn acwm_error_untagged(verbosity: c_uint, fmt: [*c]const u8, ...) callconv(.c) void {
+export fn stub_acwm_error_untagged(verbosity: c_uint, fmt: [*c]const u8, message: [*c]const u8) callconv(.c) void {
     _ = verbosity;
     _ = fmt;
+    _ = message;
 }

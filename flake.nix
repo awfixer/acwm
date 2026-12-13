@@ -64,15 +64,25 @@
             inputsFrom = [ acwm ];
 
             packages = with pkgs; [
+              adwaita-icon-theme
               clang
               clang-tools
               ccache
               gdb
               git
+              mesa
               zig
             ];
 
             shellHook = ''
+              # The headless smoke test runs scenefx on llvmpipe. Point EGL at
+              # the Mesa vendor and DRI drivers from this shell so it also
+              # works on non-NixOS runners, where /run/opengl-driver is absent.
+              export LIBGL_DRIVERS_PATH="${pkgs.mesa}/lib/dri''${LIBGL_DRIVERS_PATH:+:$LIBGL_DRIVERS_PATH}"
+              export __EGL_VENDOR_LIBRARY_FILENAMES="${pkgs.mesa}/share/glvnd/egl_vendor.d/50_mesa.json''${__EGL_VENDOR_LIBRARY_FILENAMES:+:$__EGL_VENDOR_LIBRARY_FILENAMES}"
+              # A real cursor theme avoids wlroots' tiny built-in cursor, whose
+              # pitch llvmpipe mishandles.
+              export XCURSOR_PATH="${pkgs.adwaita-icon-theme}/share/icons''${XCURSOR_PATH:+:$XCURSOR_PATH}"
               echo "acwm dev shell"
               echo "  zig build              # full build (compositor + clients)"
               echo "  zig build test         # all Zig unit tests"

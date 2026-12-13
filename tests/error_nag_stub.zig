@@ -257,20 +257,3 @@ pub export fn wl_event_source_remove(arg_source: ?*struct_wl_event_source) c_int
     _ = &source;
     return 0;
 }
-
-extern "c" fn vsnprintf(buf: [*c]u8, size: usize, fmt: [*c]const u8, ap: [*c]std.lang.VaList) c_int;
-extern "c" fn malloc(size: usize) ?*anyopaque;
-
-export fn string_printf(fmt: [*c]const u8, ...) callconv(.c) ?[*:0]u8 {
-    var ap = @cVaStart();
-    defer @cVaEnd(&ap);
-    var copy = @cVaCopy(&ap);
-    defer @cVaEnd(&copy);
-    const len = vsnprintf(null, 0, fmt, @ptrCast(&ap));
-    if (len < 0) return null;
-    const size = @as(usize, @intCast(len)) + 1;
-    const raw = malloc(size) orelse return null;
-    const out: [*:0]u8 = @ptrCast(raw);
-    _ = vsnprintf(out, size, fmt, @ptrCast(&copy));
-    return out;
-}

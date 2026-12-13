@@ -1004,47 +1004,31 @@ pub export var stub_exit_failure: c_int = 1;
 
 pub export var acwm_error_calls: c_int = 0;
 
-extern "c" fn vsnprintf(buf: [*c]u8, size: usize, fmt: [*c]const u8, ap: [*c]std.lang.VaList) c_int;
-extern "c" fn malloc(size: usize) ?*anyopaque;
-
-export fn acwm_error_impl(log: bool, verbosity: c_uint, file: [*c]const u8, line: c_int, fmt: [*c]const u8, ...) callconv(.c) void {
+export fn stub_acwm_error_impl(log: bool, verbosity: c_uint, file: [*c]const u8, line: c_int, fmt: [*c]const u8, message: [*c]const u8) callconv(.c) void {
     _ = log;
     _ = verbosity;
     _ = file;
     _ = line;
-    var ap = @cVaStart();
-    defer @cVaEnd(&ap);
     _ = fmt;
     acwm_error_calls += 1;
+    _ = message;
 }
 
-export fn string_printf(fmt: [*c]const u8, ...) callconv(.c) ?[*:0]u8 {
-    var ap = @cVaStart();
-    defer @cVaEnd(&ap);
-    var copy = @cVaCopy(&ap);
-    defer @cVaEnd(&copy);
-    const len = vsnprintf(null, 0, fmt, @ptrCast(&ap));
-    if (len < 0) return null;
-    const size = @as(usize, @intCast(len)) + 1;
-    const raw = malloc(size) orelse return null;
-    const out: [*:0]u8 = @ptrCast(raw);
-    _ = vsnprintf(out, size, fmt, @ptrCast(&copy));
-    return out;
-}
-
-export fn die(fmt: [*c]const u8, ...) callconv(.c) noreturn {
+export fn stub_die(fmt: [*c]const u8, message: [*c]const u8) callconv(.c) noreturn {
     _ = fmt;
+    _ = message;
     stub_die_calls += 1;
     std.process.exit(1);
 }
 
-export fn printf(fmt: [*c]const u8, ...) callconv(.c) c_int {
+export fn stub_printf(fmt: [*c]const u8, message: [*c]const u8) callconv(.c) c_int {
     _ = fmt;
+    _ = message;
     stub_printf_calls += 1;
     return 0;
 }
 
-export fn execl(path: [*c]const u8, arg0: [*c]const u8, ...) callconv(.c) c_int {
+export fn stub_execl(path: [*c]const u8, arg0: [*c]const u8) callconv(.c) c_int {
     _ = path;
     _ = arg0;
     stub_execl_calls += 1;

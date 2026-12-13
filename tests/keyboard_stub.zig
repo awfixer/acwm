@@ -1058,21 +1058,19 @@ pub export fn stub_keybinding_func(arg_a: [*c]const Arg) i32 {
     return stub_keybinding_result;
 }
 
-extern "c" fn vsnprintf(buf: [*c]u8, size: usize, fmt: [*c]const u8, ap: [*c]std.lang.VaList) c_int;
-
-export fn acwm_error_impl(log: bool, verbosity: c_uint, file: [*c]const u8, line: c_int, fmt: [*c]const u8, ...) callconv(.c) void {
+export fn stub_acwm_error_impl(log: bool, verbosity: c_uint, file: [*c]const u8, line: c_int, fmt: [*c]const u8, message: [*c]const u8) callconv(.c) void {
     _ = log;
     _ = verbosity;
     _ = file;
     _ = line;
-    var ap = @cVaStart();
-    defer @cVaEnd(&ap);
     _ = fmt;
     stub_error_calls += 1;
+    _ = message;
 }
 
-export fn die(fmt: [*c]const u8, ...) callconv(.c) noreturn {
+export fn stub_die(fmt: [*c]const u8, message: [*c]const u8) callconv(.c) noreturn {
     _ = fmt;
+    _ = message;
     stub_die_calls += 1;
     std.process.exit(1);
 }

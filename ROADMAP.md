@@ -51,8 +51,10 @@ external polkit agent.
 
 ## Phase 1 — Test harness
 
-A test starts `acwm` on the wlroots headless backend with the pixman
-renderer. CI needs no GPU.
+A test starts `acwm` on the wlroots headless backend with the software
+GLES2 renderer. CI needs no GPU. The smoke job runs on a GitHub-hosted
+Ubuntu runner because it needs the kernel's udmabuf module, which the
+Depot build runners do not provide.
 
 `tests/integration/headless-smoke.sh` is the first slice: it boots the
 compositor with `WLR_BACKENDS=headless` and the shipped `assets/config.conf`,

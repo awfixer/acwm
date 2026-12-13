@@ -50,11 +50,11 @@ fn addZigStub(
     mod.addImport("cc", compat_mod);
     mod.addImport("ffi", ffi_mod);
     const obj = b.addObject(.{ .name = b.fmt("stub-{s}", .{name}), .root_module = mod });
-    // LLVM on aarch64 refuses @cVaStart ("disabled due to miscompilations").
-    // The stubs, and the two C-variadic objects below, use the self-hosted
-    // backend for that lowering. Every other object stays on LLVM.
-    if (target.result.cpu.arch == .aarch64) obj.use_llvm = false;
     unit_tests.root_module.addObject(obj);
+    // C-variadic entry points for the tests. The Zig stubs only provide the
+    // non-variadic hooks; Zig 0.17.1's self-hosted aarch64 backend cannot be
+    // used at all (it inverts conditional branches).
+    unit_tests.root_module.addCSourceFile(.{ .file = b.path("tests/support/va_error.c"), .flags = &.{} });
 }
 
 /// Applies pkg-config output (cflags + libs) to a C compile step.
@@ -468,7 +468,6 @@ pub fn build(b: *std.Build) void {
     });
     log_mod.addImport("cc", compat_mod);
     const log_obj = b.addObject(.{ .name = "acwm-log", .root_module = log_mod });
-    if (target.result.cpu.arch == .aarch64) log_obj.use_llvm = false;
     compositor.root_module.addObject(log_obj);
 
     // Zig twin of variable_expand.c: reads/writes the C `config` global via
@@ -991,7 +990,6 @@ pub fn build(b: *std.Build) void {
     });
     cu_mod.addImport("cc", compat_mod);
     const cu_obj = b.addObject(.{ .name = "acwm-common-util", .root_module = cu_mod });
-    if (target.result.cpu.arch == .aarch64) cu_obj.use_llvm = false;
     compositor.root_module.addObject(cu_obj);
 
     // Zig twin of the scene-node payload/hit-test helpers (slice 45).
@@ -1708,8 +1706,17 @@ pub fn build(b: *std.Build) void {
         compositor.root_module.addCSourceFile(.{ .file = c_file, .flags = &.{} });
     }
     compositor.root_module.addIncludePath(protos.gen_server.getDirectory());
+    // C-variadic wrappers for the Zig log/util ports. Keeping them out of Zig
+    // avoids std.lang.VaList, which LLVM rejects on aarch64.
+    compositor.root_module.addCSourceFile(.{ .file = b.path("src/common/log_va.c"), .flags = &.{} });
+    compositor.root_module.addCSourceFile(.{ .file = b.path("src/common/util_va.c"), .flags = &.{} });
 
-    applyPkgConfig(b, compositor, &.{ "wlroots-0.20", "scenefx-0.5", "wayland-server", "libinput", "xkbcommon", "wayland-client", "libpcre2-8", "pixman-1", "libcjson", "pangocairo", "libdrm" });
+    // scenefx must come first: it is a drop-in replacement for the scene API
+    // and exports wlr_scene_* symbols too. If wlroots is listed first, calls
+    // like wlr_scene_create bind to wlroots' smaller struct while calls like
+    // wlr_scene_set_blur_data bind to scenefx's, and scenefx writes past the
+    // allocation.
+    applyPkgConfig(b, compositor, &.{ "scenefx-0.5", "wlroots-0.20", "wayland-server", "libinput", "xkbcommon", "wayland-client", "libpcre2-8", "pixman-1", "libcjson", "pangocairo", "libdrm" });
     compositor.root_module.linkSystemLibrary("m", .{});
     if (xwayland) applyPkgConfig(b, compositor, &.{ "xcb", "xcb-icccm", "xcb-randr" });
     if (tray) applyPkgConfig(b, compositor, &.{"libsystemd"});
@@ -1990,6 +1997,8 @@ pub fn build(b: *std.Build) void {
         test_mod.addImport("build_options", mr_test_opts.createModule());
         const unit_tests = b.addTest(.{ .root_module = test_mod });
         addZigStub(b, target, optimize, compat_mod, c_mod, unit_tests, "main_runtime_stub");
+        unit_tests.root_module.addCSourceFile(.{ .file = b.path("tests/support/va_die.c"), .flags = &.{} });
+        unit_tests.root_module.addCSourceFile(.{ .file = b.path("tests/support/va_printf.c"), .flags = &.{} });
         applyPkgConfig(b, unit_tests, &.{"wayland-server"});
         const run_tests = b.addRunArtifact(unit_tests);
         test_step.dependOn(&run_tests.step);
@@ -2057,6 +2066,8 @@ pub fn build(b: *std.Build) void {
         test_mod.addImport("build_options", tray_test_opts.createModule());
         const unit_tests = b.addTest(.{ .root_module = test_mod });
         addZigStub(b, target, optimize, compat_mod, c_mod, unit_tests, "tray_stub");
+        unit_tests.root_module.addCSourceFile(.{ .file = b.path("tests/support/va_die.c"), .flags = &.{} });
+        unit_tests.root_module.addCSourceFile(.{ .file = b.path("tests/support/va_sdbus.c"), .flags = &.{} });
         const tvt_mod = b.createModule(.{
             .target = target,
             .optimize = optimize,
@@ -2129,8 +2140,9 @@ pub fn build(b: *std.Build) void {
         });
         stub_mod.addImport("cc", compat_mod);
         const stub_obj = b.addObject(.{ .name = "acwm-xdg-output-stub", .root_module = stub_mod });
-        if (target.result.cpu.arch == .aarch64) stub_obj.use_llvm = false;
         unit_tests.root_module.addObject(stub_obj);
+        unit_tests.root_module.addCSourceFile(.{ .file = b.path("tests/support/va_error.c"), .flags = &.{} });
+        unit_tests.root_module.addCSourceFile(.{ .file = b.path("tests/support/xdg_output_va.c"), .flags = &.{} });
         applyPkgConfig(b, unit_tests, &.{"wayland-server"});
         const run_tests = b.addRunArtifact(unit_tests);
         test_step.dependOn(&run_tests.step);
@@ -2235,6 +2247,7 @@ pub fn build(b: *std.Build) void {
         test_mod.addImport("build_options", kb_opts.createModule());
         const unit_tests = b.addTest(.{ .root_module = test_mod });
         addZigStub(b, target, optimize, compat_mod, c_mod, unit_tests, "keyboard_stub");
+        unit_tests.root_module.addCSourceFile(.{ .file = b.path("tests/support/va_die.c"), .flags = &.{} });
         applyPkgConfig(b, unit_tests, &.{ "wayland-server", "xkbcommon" });
         const run_tests = b.addRunArtifact(unit_tests);
         test_step.dependOn(&run_tests.step);
@@ -2810,8 +2823,9 @@ pub fn build(b: *std.Build) void {
             test_mod.addIncludePath(.{ .cwd_relative = dir });
         }
         const unit_tests = b.addTest(.{ .root_module = test_mod });
-        // util.zig is the test root and calls @cVaStart. See addZigStub.
-        if (target.result.cpu.arch == .aarch64) unit_tests.use_llvm = false;
+        // util.zig is the test root; its C-variadic entry points come from
+        // util_va.c so no Zig VaList is involved.
+        unit_tests.root_module.addCSourceFile(.{ .file = b.path("src/common/util_va.c"), .flags = &.{} });
         addZigStub(b, target, optimize, compat_mod, c_mod, unit_tests, "util_stub");
         applyPkgConfig(b, unit_tests, &.{ "libpcre2-8", "wayland-server" });
         const run_tests = b.addRunArtifact(unit_tests);
@@ -3259,6 +3273,7 @@ pub fn build(b: *std.Build) void {
         }
         const unit_tests = b.addTest(.{ .root_module = test_mod });
         addZigStub(b, target, optimize, compat_mod, c_mod, unit_tests, "error_nag_stub");
+        unit_tests.root_module.addCSourceFile(.{ .file = b.path("tests/support/va_die.c"), .flags = &.{} });
         const run_tests = b.addRunArtifact(unit_tests);
         test_step.dependOn(&run_tests.step);
     }

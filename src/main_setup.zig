@@ -124,7 +124,12 @@ export fn setup() callconv(.c) void {
     _ = c.wlr_renderer_init_wl_shm(c.server.renderer, c.server.display);
     if (c.wlr_renderer_get_texture_formats(c.server.renderer, c.WLR_BUFFER_CAP_DMABUF) != null) {
         _ = c.wlr_drm_create(c.server.display, c.server.renderer);
-        c.wlr_scene_set_linux_dmabuf_v1(c.server.scene, c.wlr_linux_dmabuf_v1_create_with_renderer(c.server.display, 4, c.server.renderer));
+        // Software renderers advertise DMA-BUF formats but have no DRM FD, so
+        // the manager creation can fail. Never hand a null global to the scene:
+        // it dereferences it immediately.
+        const linux_dmabuf = c.wlr_linux_dmabuf_v1_create_with_renderer(c.server.display, 4, c.server.renderer);
+        if (linux_dmabuf != null)
+            c.wlr_scene_set_linux_dmabuf_v1(c.server.scene, linux_dmabuf);
     }
     const drm_fd = c.wlr_renderer_get_drm_fd(c.server.renderer);
     if (c.config.syncobj_enable != 0 and drm_fd >= 0 and
