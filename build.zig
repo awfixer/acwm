@@ -3525,4 +3525,17 @@ pub fn build(b: *std.Build) void {
         const run_tests = b.addRunArtifact(unit_tests);
         test_step.dependOn(&run_tests.step);
     }
+
+    // ------------------------------------------------------------------
+    // headless integration smoke test (ROADMAP Phase 1)
+    // ------------------------------------------------------------------
+    {
+        const headless = b.addSystemCommand(&.{"bash"});
+        headless.addFileArg(b.path("tests/integration/headless-smoke.sh"));
+        headless.addArtifactArg(compositor);
+        headless.addArtifactArg(msg);
+        headless.has_side_effects = true;
+        const headless_step = b.step("headless-test", "boot acwm on the headless backend and drive it over IPC");
+        headless_step.dependOn(&headless.step);
+    }
 }

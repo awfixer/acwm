@@ -35,8 +35,10 @@ State legend: `[x]` done · `[ ]` not started
   volume/brightness OSD, and a polkit authentication agent are absent.
   polkitd is started by the NixOS module. Nothing draws the password prompt.
 - The compositor already exports `wlr-data-control` and `ext-data-control`.
-- Tests are 741 stubbed unit tests. CI builds the compositor and runs
-  those tests. CI never starts a compositor.
+- Tests are 742 stubbed unit tests. CI builds the compositor and runs
+  those tests, and it boots the packaged binary on the headless backend
+  (`tests/integration/headless-smoke.sh`). CI does not yet map a client
+  or read pixels.
 
 ## Policy
 
@@ -52,15 +54,23 @@ external polkit agent.
 A test starts `acwm` on the wlroots headless backend with the pixman
 renderer. CI needs no GPU.
 
-- [ ] Script outputs: count, mode, scale, transform, hotplug
+`tests/integration/headless-smoke.sh` is the first slice: it boots the
+compositor with `WLR_BACKENDS=headless` and the shipped `assets/config.conf`,
+waits on the `-r` readiness pipe, and drives `acwm-msg`.
+`zig build headless-test` runs it locally.
+
+- [x] Script outputs: count, mode, scale, transform, hotplug
 - [ ] Inject pointer, keyboard, and touch
 - [ ] Read pixels back from the headless output
 - [ ] Drive `acwm-msg` and assert geometry, tags, focus, layer surfaces,
-      and IPC JSON
+      and IPC JSON (tags, focus, layers and monitors are covered; client
+      geometry waits for a test client)
 - [ ] Exit test: map a client, move it, fail when the rectangle is wrong
-- [ ] Wire the harness into the existing CI job
+      A first `foot` map probe crashes the compositor on unmap (heap
+      corruption); fixing that is the prerequisite for this box.
+- [x] Wire the harness into the existing CI job
 
-The 741 stub tests stay. They are not this harness.
+The 742 stub tests stay. They are not this harness.
 
 Later phases add their checks here. A nightly QEMU job (VKMS or
 virtio-gpu) covers what headless cannot: atomic modeset, multi-output

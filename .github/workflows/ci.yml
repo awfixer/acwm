@@ -39,6 +39,10 @@ jobs:
       - name: Build package
         run: nix build .#acwm --print-build-logs
 
+      - name: Headless smoke test
+        timeout-minutes: 10
+        run: timeout 9m nix develop -c bash tests/integration/headless-smoke.sh result/bin/acwm result/bin/acwm-msg result/etc/acwm/config.conf
+
       - name: Run Zig tests
         timeout-minutes: 40
         run: timeout 35m nix develop -c zig build test
