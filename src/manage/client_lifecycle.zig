@@ -449,8 +449,14 @@ export fn handle_client_unmap(listener: [*c]c.struct_wl_listener, data: ?*anyopa
     }
 
     init_client_properties(cl);
-    if (cl.scene != null)
+    if (cl.scene != null) {
         c.wlr_scene_node_destroy(&cl.scene.*.node);
+        // A surface can unmap more than once (and a toplevel can map
+        // again). Leaving the freed tree here makes the next unmap a
+        // double free inside wlr_scene_node_destroy.
+        cl.scene = null;
+        cl.scene_surface = null;
+    }
     printstatus(@intCast(c.IPC_WATCH_ARRANGGE));
     pointer_process_motion(0, null, 0, 0, 0, 0);
 }
@@ -484,6 +490,10 @@ export fn handle_client_destroy(listener: [*c]c.struct_wl_listener, data: ?*anyo
     }
     switcher_remove_client(cl);
     pointer_client_destroyed(cl);
+    if (cl.scene != null) {
+        c.wlr_scene_node_destroy(&cl.scene.*.node);
+        cl.scene = null;
+    }
     c.free(cl);
 }
 
