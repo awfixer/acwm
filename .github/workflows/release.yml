@@ -72,7 +72,7 @@ jobs:
         format: [4, 6]
     runs-on: ${{ matrix.arch == 'aarch64' && 'depot-ubuntu-24.04-arm-4' || 'depot-ubuntu-24.04-4' }}
     timeout-minutes: 90
-    container: fedora:45
+    container: fedora:46
     steps:
       - name: Install git
         run: dnf install -y git
