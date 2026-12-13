@@ -307,6 +307,7 @@ export fn build_monitor_json(m: *c.Monitor) callconv(.c) ?*c.struct_cJSON {
     addInt(resp, "width", m.m.width);
     addInt(resp, "height", m.m.height);
     addNum(resp, "scale", @floatCast(out.scale));
+    addInt(resp, "transform", @intCast(out.transform));
     addInt(resp, "layout_index", @intCast(layout_idx));
     addStr(resp, "layout_symbol", @ptrCast(m.pertag.*.ltidxs[curtag].*.symbol));
     addStr(resp, "last_open_surface", @ptrCast(&m.last_open_surface));
@@ -384,6 +385,7 @@ fn makeOutput() c.struct_wlr_output {
     var out: c.struct_wlr_output = std.mem.zeroes(c.struct_wlr_output);
     out.name = @ptrCast(&name_buf);
     out.scale = 1.25;
+    out.transform = 1;
     out.enabled = true;
     return out;
 }
@@ -542,6 +544,7 @@ test "build_monitor_json carries layout, tags and key state" {
     try testing.expectEqualStrings("DP-1", strOf(item(obj, "name")));
     try testing.expect(isTrue(item(obj, "active")));
     try testing.expectEqual(@as(f64, 1.25), numOf(item(obj, "scale")));
+    try testing.expectEqual(@as(f64, 1), numOf(item(obj, "transform")));
     try testing.expectEqual(@as(f64, 0), numOf(item(obj, "layout_index")));
     try testing.expectEqualStrings("T", strOf(item(obj, "layout_symbol")));
     try testing.expectEqualStrings("foot", strOf(item(obj, "last_open_surface")));
