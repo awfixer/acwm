@@ -119,12 +119,6 @@ acwm can automatically run commands or scripts upon startup. There are two modes
 ### Example Setup
 
 ```ini
-# Start the status bar once
-exec_once=waybar
-
-# Set wallpaper
-exec_once=swaybg -i ~/.config/acwm/wallpaper/room.png
-
 # Reload a custom script on config change
 exec=bash ~/.config/acwm/reload-settings.sh
 ```

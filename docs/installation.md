@@ -32,6 +32,10 @@ The repository provides a Flake with a NixOS module.
        nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
        acwm = {
          url = "github:iresolvedllc/acwm";
+         # Following the system nixpkgs is optional. If your nixpkgs ships
+         # libinput 1.33.0, override wlroots/scenefx/acwm with libinput
+         # 1.33.1 or later: 1.33.0 has a touchpad tap-state SIGABRT
+         # regression. The flake's own locked nixpkgs pins a safe version.
          inputs.nixpkgs.follows = "nixpkgs";
        };
        # other inputs ...

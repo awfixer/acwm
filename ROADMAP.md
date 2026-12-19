@@ -68,8 +68,10 @@ waits on the `-r` readiness pipe, and drives `acwm-msg`.
       and IPC JSON (tags, focus, layers and monitors are covered; client
       geometry waits for a test client)
 - [ ] Exit test: map a client, move it, fail when the rectangle is wrong
-      A first `foot` map probe crashes the compositor on unmap (heap
-      corruption); fixing that is the prerequisite for this box.
+      The `59e7b8d` scenefx/wlroots link-order fix resolved the earlier
+      `foot` map/unmap crash; a fresh source build maps and closes `foot`
+      cleanly with the expected geometry. This still needs to become an
+      automated probe in CI.
 - [x] Wire the harness into the existing CI job
 
 The 742 stub tests stay. They are not this harness.

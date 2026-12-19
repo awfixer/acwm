@@ -52,35 +52,32 @@ acwm uses the following keybinds by default:
 | `Ctrl` + `1-9` | Switch to Tag 1-9 |
 | `Alt` + `1-9` | Move window to Tag 1-9 |
 
-> **Warning:** Some default bindings rely on specific tools like `foot` (terminal) and `rofi` (launcher). Ensure you have them installed or update your `config.conf` to use your preferred alternatives.
+> **Warning:** The default bindings rely on specific tools like `foot` (terminal) and `acwm-launch` (launcher). Ensure you have them installed or update your `config.conf` to use your preferred alternatives.
 
-## Recommended Tools
+## Session Components
 
-To get a fully functional desktop experience, we recommend installing the following components:
+acwm's supported session uses its own companion tools and built-in shell:
 
-| Category | Recommended Tools |
+| Category | Component |
 | :--- | :--- |
-| Application Launcher | rofi, bemenu, wmenu, fuzzel |
-| Terminal Emulator | foot, wezterm, alacritty, kitty, ghostty |
-| Status Bar | waybar, eww, quickshell, ags |
-| Desktop Shell | Noctalia, DankMaterialShell |
-| Wallpaper Setup | awww(swww), swaybg |
-| Notification Daemon | swaync, dunst, mako |
-| Desktop Portal | `xdg-desktop-portal` (frontend) and in-tree `acwm-portal`. gtk and wlr backends are not part of the session. |
-| Clipboard | wl-clipboard, wl-clip-persist, cliphist |
-| Gamma Control / Night Light | wlsunset, gammastep |
-| Miscellaneous | xfce-polkit, wlogout |
+| Application Launcher | `acwm-launch` |
+| Terminal Emulator | Your choice; the default config uses `foot` |
+| Status Bar | Built-in in-process bar (`bar_enable=1`); external bars are not part of the supported session |
+| Desktop Portal | `xdg-desktop-portal` (frontend) and in-tree `acwm-portal` |
+| IPC | `acwm-msg` |
 
-Screen sharing and the file chooser are not available yet. Both land in
-`acwm-portal`. See [XDG portals](/docs/configuration/xdg-portals).
+Other session services (notifications, clipboard history, lock screen, dock,
+wallpaper, polkit agent, screen sharing and the file chooser) are still on
+the roadmap and are not shipped yet. See [XDG portals](/docs/configuration/xdg-portals)
+and [ROADMAP.md](ROADMAP.md). External bar, launcher, portal, lock, notification
+and clipboard implementations are not the supported setup.
 
 ## Example Configuration
 
-Check out the [example configuration](https://github.com/DreamMaoMao/mango-config) by the creator of acwm, including complete setups for acwm, Waybar, Rofi, and more.
-
-```bash
-git clone https://github.com/DreamMaoMao/mango-config.git ~/.config/acwm
-```
+The shipped default configuration is installed at `/etc/acwm/config.conf` (or
+`<prefix>/etc/acwm/config.conf` for a source build) and covers layouts,
+animations, window effects, key bindings and the built-in bar. Copy it and
+customize it locally as shown above.
 
 ## Next Steps
 

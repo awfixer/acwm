@@ -4,7 +4,7 @@ layout: home
 hero:
   name: acwm
   text: A fast, practical Wayland compositor
-  tagline: Built-in status bar, native secrets, its own greeter — and being ported to Zig.
+  tagline: Built-in status bar, native secrets, its own greeter, written in Zig.
   image:
     src: /acwm.png
     alt: acwm
@@ -31,7 +31,7 @@ features:
   - title: Tags, not workspaces
     details: Each tag keeps an independent layout. Scroller, master-stack, monocle, dwindle, grid and more.
   - title: Zig compositor core
-    details: The whole compositor core is Zig behind the original C ABI, with 736 unit tests and a single zig build.
+    details: The whole compositor core is Zig behind the original C ABI, with 742 unit tests and a single zig build.
 ---
 
 ## Quick look
