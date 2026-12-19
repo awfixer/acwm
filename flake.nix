@@ -70,6 +70,7 @@
               ccache
               gdb
               git
+              foot
               mesa
               zig
             ];

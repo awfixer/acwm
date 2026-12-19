@@ -68,10 +68,10 @@ waits on the `-r` readiness pipe, and drives `acwm-msg`.
       and IPC JSON (tags, focus, layers and monitors are covered; client
       geometry waits for a test client)
 - [ ] Exit test: map a client, move it, fail when the rectangle is wrong
-      The `59e7b8d` scenefx/wlroots link-order fix resolved the earlier
-      `foot` map/unmap crash; a fresh source build maps and closes `foot`
-      cleanly with the expected geometry. This still needs to become an
-      automated probe in CI.
+      The headless smoke test now maps `foot`, checks visibility/focus and
+      geometry (10,10,1260x700 on HEADLESS-1), closes it and asserts the
+      client list empties and the compositor survives. Moving a mapped
+      client and asserting the changed rectangle is still open.
 - [x] Wire the harness into the existing CI job
 
 The 742 stub tests stay. They are not this harness.

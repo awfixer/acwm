@@ -24,8 +24,14 @@ done
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/acwm-headless.XXXXXX")
 pid=
+client_pid=
 
 cleanup() {
+    if [ -n "$client_pid" ]; then
+        kill -TERM "$client_pid" 2>/dev/null || true
+        wait "$client_pid" 2>/dev/null || true
+        client_pid=
+    fi
     if [ -n "$pid" ]; then
         kill -TERM "$pid" 2>/dev/null || true
         for _ in $(seq 1 20); do
@@ -194,5 +200,47 @@ expect_contains "$monitors" '"name":"HEADLESS-2","active":true' "HEADLESS-2 focu
 
 active=$(printf '%s' "$monitors" | grep -o '"active":true' | wc -l | tr -d ' ' || true)
 [ "$active" = 1 ] || fail "expected exactly one active monitor, got $active"
+
+# --- client map/geometry/unmap exit probe -----------------------------
+# Focus HEADLESS-1 again so the new client lands on the known 1280x720 output.
+msg dispatch focusmon,left >/dev/null || fail "dispatch focusmon,left"
+monitors=$(msg get all-monitors) || fail "get all-monitors after focusmon left"
+expect_contains "$monitors" '"name":"HEADLESS-1","active":true' "HEADLESS-1 focused again"
+
+command -v foot >/dev/null 2>&1 || fail "foot is required for client map probe"
+wayland_display=$(basename "$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'wayland-*' ! -name '*.lock' -print -quit)")
+[ -n "$wayland_display" ] || fail "no Wayland display socket in $XDG_RUNTIME_DIR"
+export WAYLAND_DISPLAY="$wayland_display"
+foot --app-id=acwm-smoke -e sleep 30 >"$tmp/foot.out" 2>"$tmp/foot.err" &
+client_pid=$!
+
+clients=
+for _ in $(seq 1 50); do
+    clients=$(msg get all-clients) || fail "get all-clients while client maps"
+    case "$clients" in
+        *'"appid":"acwm-smoke"'*) break ;;
+    esac
+    sleep 0.1
+done
+case "$clients" in
+    *'"appid":"acwm-smoke"'*) ;;
+    *) fail "test client did not map; foot stderr: $(cat "$tmp/foot.err" 2>/dev/null)" ;;
+esac
+expect_contains "$clients" '"is_visible":true' "mapped client visible"
+expect_contains "$clients" '"is_focused":true' "mapped client focused"
+expect_contains "$clients" '"x":10,"y":10,"width":1260,"height":700' "mapped client geometry"
+
+kill -TERM "$client_pid" 2>/dev/null || true
+wait "$client_pid" 2>/dev/null || true
+client_pid=
+
+clients=
+for _ in $(seq 1 50); do
+    clients=$(msg get all-clients) || fail "get all-clients after client exits"
+    [ "$clients" = '{"clients":[]}' ] && break
+    sleep 0.1
+done
+[ "$clients" = '{"clients":[]}' ] || fail "expected client to be removed after unmap, got: $clients"
+kill -0 "$pid" 2>/dev/null || fail "compositor died on client map/unmap"
 
 echo "headless-smoke: ok"
