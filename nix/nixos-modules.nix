@@ -115,25 +115,45 @@ in
     # Keyring unlock at login for the configured PAM services. Uses the
     # nixpkgs-maintained oo7 PAM rule placement (correct position after
     # password entry) — nixpkgs' `oo7-pam` must match our pinned oo7.
-    security.pam.services = lib.listToAttrs (
-      map (name: lib.nameValuePair name { oo7.enable = lib.mkDefault true; }) cfg.oo7.pamServices
+    # Only wire PAM when oo7 is actually enabled: enabling acwm with a
+    # different Secret Service provider (e.g. gnome-keyring) must not
+    # inject pam_oo7 into the login stack.
+    security.pam.services = lib.mkIf cfg.oo7.enable (
+      lib.listToAttrs (
+        map
+          (name: lib.nameValuePair name { oo7.enable = lib.mkDefault true; })
+          (lib.unique (
+            cfg.oo7.pamServices
+            ++ lib.optional cfg.greeter.enable "greetd"
+          ))
+      )
     );
 
     security.polkit.enable = lib.mkDefault true;
 
-    programs.greetd = lib.mkIf cfg.greeter.enable {
+    services.greetd = lib.mkIf cfg.greeter.enable {
       enable = lib.mkDefault true;
       settings = {
-        # acwm itself is the greeter compositor
+        # acwm itself is the greeter compositor. The user session command
+        # is sent by acwm-greeter in start_session's cmd field; greetd has
+        # no [user_session] section.
         default_session.command = lib.mkDefault "${cfg.package}/bin/acwm -c /etc/acwm/greeter/config.conf";
         default_session.user = lib.mkDefault "greeter";
-        user_session.command = lib.mkDefault "${cfg.package}/bin/acwm";
       };
     };
 
-    environment.etc = lib.mkIf cfg.greeter.enable {
-      "acwm/greeter/config.conf".text = cfg.greeter.config;
-    };
+    # The compositor treats /etc/acwm/config.conf as the system fallback
+    # when ~/.config/acwm/config.conf is absent. Install the package's
+    # default there so programs.acwm.enable works without Home Manager.
+    environment.etc = lib.mkMerge [
+      {
+        "acwm/config.conf".source = "${cfg.package}/etc/acwm/config.conf";
+        "acwm/config.toml".source = "${cfg.package}/etc/acwm/config.toml";
+      }
+      (lib.mkIf cfg.greeter.enable {
+        "acwm/greeter/config.conf".text = cfg.greeter.config;
+      })
+    ];
 
     programs.xwayland.enable = lib.mkDefault true;
 

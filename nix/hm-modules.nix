@@ -230,8 +230,8 @@ in
         + lib.optionalString (cfg.extraConfig != "") cfg.extraConfig
         + lib.optionalString (cfg.autostart_sh != "") "\nexec_once=~/.config/acwm/autostart.sh\n";
 
-      validatedConfig = pkgs.runCommand "mango-config.conf" { } ''
-        cp ${pkgs.writeText "mango-config.conf" finalConfigText} "$out"
+      validatedConfig = pkgs.runCommand "acwm-config.conf" { } ''
+        cp ${pkgs.writeText "acwm-config.conf" finalConfigText} "$out"
         ${cfg.package}/bin/acwm -c "$out" -p || exit 1
       '';
     in
