@@ -141,10 +141,10 @@ zig-wayland; the other clients use the libwayland client API through
 `client_ffi`. `zig-wayland` is vendored under `vendor/zig-wayland` so
 source and distro builds stay offline.
 
-The work that remains is the session layer around the compositor: a
-headless test harness, the dock and wallpaper shell, notifications,
-clipboard history, lock and polkit UI, the greeter user list, and the
-rest of `acwm-portal`. [ROADMAP.md](ROADMAP.md) tracks it.
+The work that remains is the session layer around the compositor: the
+rest of the headless integration harness, the dock and wallpaper shell,
+notifications, clipboard history, lock and polkit UI, the greeter user
+list, and the rest of `acwm-portal`. [ROADMAP.md](ROADMAP.md) tracks it.
 
 ## License
 
