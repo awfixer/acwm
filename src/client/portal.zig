@@ -298,17 +298,32 @@ fn captureToFile(path: [:0]const u8) bool {
         return false;
     }
 
-    if (capture.format == .xrgb8888) {
+    // Cairo ARGB32 expects B,G,R,A byte order on little-endian. wl_shm
+    // buffer formats follow DRM fourcc ordering, so XRGB/XBGR need their
+    // unused alpha byte filled and XBGR/ABGR need R and B swapped.
+    const swap_rb = capture.format == .xbgr8888 or capture.format == .abgr8888;
+    const fill_alpha = capture.format == .xrgb8888 or capture.format == .xbgr8888;
+    if (capture.format != .argb8888 and capture.format != .xrgb8888 and
+        capture.format != .abgr8888 and capture.format != .xbgr8888)
+    {
+        std.debug.print("acwm-portal: unsupported buffer format {d}\n", .{@backingInt(capture.format)});
+        return false;
+    }
+    if (swap_rb or fill_alpha) {
         var y: i32 = 0;
         while (y < capture.height) : (y += 1) {
             const row = capture.data.?.ptr + @as(usize, @intCast(y)) * @as(usize, @intCast(capture.stride));
             var x: i32 = 0;
-            while (x < capture.width) : (x += 1)
-                row[@as(usize, @intCast(x)) * 4 + 3] = 0xff;
+            while (x < capture.width) : (x += 1) {
+                const px = row + @as(usize, @intCast(x)) * 4;
+                if (swap_rb) {
+                    const tmp = px[0];
+                    px[0] = px[2];
+                    px[2] = tmp;
+                }
+                if (fill_alpha) px[3] = 0xff;
+            }
         }
-    } else if (capture.format != .argb8888) {
-        std.debug.print("acwm-portal: unsupported buffer format {d}\n", .{@backingInt(capture.format)});
-        return false;
     }
 
     var data_ptr: [*c]u8 = @ptrCast(capture.data.?.ptr);
@@ -402,6 +417,7 @@ fn methodScreenshot(m: ?*c.sd_bus_message, userdata: ?*anyopaque, ret_error: [*c
     r = c.sd_bus_message_skip(m, "a{sv}");
     if (r < 0) return r;
 
+    _ = &handle;
     const uri = screenshotToUri();
     defer if (uri) |u| allocator.free(u);
 
@@ -410,7 +426,10 @@ fn methodScreenshot(m: ?*c.sd_bus_message, userdata: ?*anyopaque, ret_error: [*c
     if (r < 0) return r;
     defer _ = c.sd_bus_message_unref(reply);
 
-    r = c.sd_bus_message_append(reply, "ou", handle orelse "", if (uri != null) response_ok else response_error);
+    // org.freedesktop.impl.portal.Screenshot.Screenshot returns
+    // (u response, a{sv} results). The request object path is an input
+    // handle; it must not be echoed in the reply.
+    r = c.sd_bus_message_append(reply, "u", @as(c_uint, if (uri != null) response_ok else response_error));
     if (r >= 0) {
         r = c.sd_bus_message_open_container(reply, c.SD_BUS_TYPE_ARRAY, "{sv}");
         if (r >= 0 and uri != null) {
@@ -423,6 +442,31 @@ fn methodScreenshot(m: ?*c.sd_bus_message, userdata: ?*anyopaque, ret_error: [*c
         }
         if (r >= 0) r = c.sd_bus_message_close_container(reply);
     }
+    if (r >= 0) r = c.sd_bus_send(null, reply, null);
+    return if (r < 0) r else 1;
+}
+
+fn methodPickColor(m: ?*c.sd_bus_message, userdata: ?*anyopaque, ret_error: [*c]c.sd_bus_error) callconv(.c) c_int {
+    _ = userdata;
+    _ = ret_error;
+    var handle: ?[*:0]const u8 = null;
+    var app_id: ?[*:0]const u8 = null;
+    var parent: ?[*:0]const u8 = null;
+    var r = c.sd_bus_message_read(m, "oss", &handle, &app_id, &parent);
+    if (r < 0) return r;
+    r = c.sd_bus_message_skip(m, "a{sv}");
+    if (r < 0) return r;
+
+    // PickColor is part of Screenshot interface version 2. The interactive
+    // color picker is not implemented yet; return a clean error response
+    // instead of an unknown-method failure.
+    var reply: ?*c.sd_bus_message = null;
+    r = c.sd_bus_message_new_method_return(m, &reply);
+    if (r < 0) return r;
+    defer _ = c.sd_bus_message_unref(reply);
+    r = c.sd_bus_message_append(reply, "u", @as(c_uint, response_error));
+    if (r >= 0) r = c.sd_bus_message_open_container(reply, c.SD_BUS_TYPE_ARRAY, "{sv}");
+    if (r >= 0) r = c.sd_bus_message_close_container(reply);
     if (r >= 0) r = c.sd_bus_send(null, reply, null);
     return if (r < 0) r else 1;
 }
@@ -445,8 +489,8 @@ fn getVersion(
     return c.sd_bus_message_append(reply, "u", @as(c_uint, 2));
 }
 
-fn makeVtable() [4]Vtable {
-    var vt: [4]Vtable = std.mem.zeroes([4]Vtable);
+fn makeVtable() [5]Vtable {
+    var vt: [5]Vtable = std.mem.zeroes([5]Vtable);
     vt[0].type = 60; // _SD_BUS_VTABLE_START
     vt[0].x.start = .{
         .element_size = @sizeOf(Vtable),
@@ -462,21 +506,30 @@ fn makeVtable() [4]Vtable {
     vt[1].x.method = .{
         .member = "Screenshot",
         .signature = "ossa{sv}",
-        .result = "oua{sv}",
+        .result = "ua{sv}",
         .handler = methodScreenshot,
         .offset = 0,
         .names = null,
     };
-    vt[2].type = 80; // _SD_BUS_VTABLE_PROPERTY
-    vt[2].flags[0] = 16; // SD_BUS_VTABLE_PROPERTY_CONST
-    vt[2].x.property = .{
+    vt[2].type = 77; // _SD_BUS_VTABLE_METHOD
+    vt[2].x.method = .{
+        .member = "PickColor",
+        .signature = "ossa{sv}",
+        .result = "ua{sv}",
+        .handler = methodPickColor,
+        .offset = 0,
+        .names = null,
+    };
+    vt[3].type = 80; // _SD_BUS_VTABLE_PROPERTY
+    vt[3].flags[0] = 16; // SD_BUS_VTABLE_PROPERTY_CONST
+    vt[3].x.property = .{
         .member = "version",
         .signature = "u",
         .get = getVersion,
         .set = null,
         .offset = 0,
     };
-    vt[3].type = 62; // _SD_BUS_VTABLE_END
+    vt[4].type = 62; // _SD_BUS_VTABLE_END
     return vt;
 }
 
