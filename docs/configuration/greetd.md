@@ -38,11 +38,13 @@ greetd → starts `acwm` (greeter session) → acwm starts `acwm-greeter`
    # config below
    command = "acwm -c /etc/acwm/greeter/config.conf"
    user = "greeter"
-
-   [user_session]
-   # the session greetd starts for the logged-in user
-   command = "acwm"
    ```
+
+   The logged-in user's session command is sent by `acwm-greeter` in
+   greetd's `start_session` request (`cmd` defaults to `acwm`; set
+   `ACWM_GREETER_COMMAND` in the greeter environment to override it).
+   greetd configuration has no `[user_session]` section; `[initial_session]`
+   is only for optional automatic login.
 
    Make sure the `greeter` user can read the config files.
 
@@ -61,17 +63,21 @@ programs.acwm = {
 };
 ```
 
-See the [Nix module options](/docs/nix-options) for the full list. greetd
-still needs `security.pam.services.greetd` — the module handles the PAM
-wiring for keyring unlock through `programs.acwm.oo7.pamServices` (add
-`"greetd"` to the list when using greetd instead of SDDM).
+See the [Nix module options](/docs/nix-options) for the full list. The
+module automatically includes `greetd` in the oo7 PAM unlock wiring when
+both `greeter.enable` and `oo7.enable` are set; custom display managers can
+still add more service names through `programs.acwm.oo7.pamServices`.
 
 ## Notes
 
 - `acwm-greeter` requires `GREETD_SOCK`, which greetd sets for the greeter
   session — never start it outside a greetd session.
 - Multi-session selection (listing `/usr/share/wayland-sessions`) is not
-  implemented yet; the session command comes from greetd's
-  `[user_session]` section.
+  implemented yet; the session command defaults to `acwm` and can be
+  overridden with `ACWM_GREETER_COMMAND`.
+- greetd waits for the greeter compositor process to exit before starting
+  the user session; `acwm-greeter` asks the greeter acwm instance to quit
+  via its IPC socket (`ACWM_INSTANCE_SIGNATURE`) after `start_session`
+  succeeds.
 - The greeter user's acwm runs like any other acwm instance, so you can
   theme the greeter backdrop (wallpaper, colors) via its config.

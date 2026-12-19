@@ -3541,6 +3541,28 @@ pub fn build(b: *std.Build) void {
         test_step.dependOn(&run_tests.step);
     }
 
+    {
+        // acwm-greeter protocol/UI tests (greetd framing, auth state machine,
+        // start_session request). Uses the same generated client bindings as
+        // the greeter binary.
+        const greeter_test_mod = b.createModule(.{
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .root_source_file = b.path("src/client/greeter.zig"),
+        });
+        greeter_test_mod.addImport("client_ffi", client_ffi_mod);
+        greeter_test_mod.addCSourceFile(.{ .file = layer_client_c, .flags = &.{} });
+        greeter_test_mod.addCSourceFile(.{ .file = xdg_client_c, .flags = &.{} });
+        greeter_test_mod.addIncludePath(client_protos.gen_client.getDirectory());
+        const greeter_tests = b.addTest(.{ .root_module = greeter_test_mod });
+        applyPkgConfig(b, greeter_tests, &.{ "wayland-client", "pangocairo", "cairo", "xkbcommon", "libcjson" });
+        const run_greeter_tests = b.addRunArtifact(greeter_tests);
+        test_step.dependOn(&run_greeter_tests.step);
+        const greeter_test_step = b.step("greeter-test", "run acwm-greeter protocol tests");
+        greeter_test_step.dependOn(&run_greeter_tests.step);
+    }
+
     // ------------------------------------------------------------------
     // headless integration smoke test (ROADMAP Phase 1)
     // ------------------------------------------------------------------

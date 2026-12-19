@@ -78,6 +78,8 @@ const cJSON_CreateArray = c_.cJSON_CreateArray;
 const cJSON_CreateObject = c_.cJSON_CreateObject;
 const cJSON_CreateString = c_.cJSON_CreateString;
 const cJSON_Delete = c_.cJSON_Delete;
+const cJSON_GetArrayItem = c_.cJSON_GetArrayItem;
+const cJSON_GetArraySize = c_.cJSON_GetArraySize;
 const cJSON_GetObjectItemCaseSensitive = c_.cJSON_GetObjectItemCaseSensitive;
 const cJSON_IsBool = c_.cJSON_IsBool;
 const cJSON_IsString = c_.cJSON_IsString;
@@ -256,6 +258,7 @@ pub const struct_greeter_state = extern struct {
     password_len: usize = 0,
     message: [512]u8 = @import("std").mem.zeroes([512]u8),
     message_kind: enum_greeter_auth_kind = @import("std").mem.zeroes(enum_greeter_auth_kind),
+    input_secret: bool = true,
     running: bool = false,
 };
 
@@ -717,40 +720,37 @@ pub fn greeter_text_width(arg_cr: ?*cairo_t, arg_text: [*c]const u8) callconv(.c
     return w;
 }
 
-pub fn greetd_readline() callconv(.c) [*c]u8 {
-    while (true) {
-        var nl: [*c]u8 = @ptrCast(@alignCast(memchr(@ptrCast(@alignCast(@as([*c]u8, @ptrCast(@alignCast(&m.greetd_buf))))), '\n', m.greetd_len)));
-        _ = &nl;
-        if (nl != null) {
-            var line_len: usize = @bitCast(@as(c_long, @divExact(@as(c_long, @bitCast(@intFromPtr(nl) -% @intFromPtr(@as([*c]u8, @ptrCast(@alignCast(&m.greetd_buf)))))), @sizeOf(u8))));
-            _ = &line_len;
-            var line: [*c]u8 = @ptrCast(@alignCast(malloc(line_len +% @as(usize, 1))));
-            _ = &line;
-            if (!(line != null)) return null;
-            _ = memcpy(@ptrCast(@alignCast(line)), @ptrCast(@alignCast(@as([*c]u8, @ptrCast(@alignCast(&m.greetd_buf))))), line_len);
-            line[line_len] = '\x00';
-            _ = memmove(@ptrCast(@alignCast(@as([*c]u8, @ptrCast(@alignCast(&m.greetd_buf))))), @ptrCast(@alignCast(nl + @as(usize, @bitCast(@as(isize, @intCast(@as(c_int, 1))))))), (m.greetd_len -% line_len) -% @as(usize, 1));
-            m.greetd_len -%= line_len +% @as(usize, 1);
-            return line;
+/// Upper bound on a single greetd IPC message (request or reply).
+const GREETD_MSG_MAX: usize = 1 << 20;
+
+fn greetd_write_all(buf: [*]const u8, len: usize) bool {
+    var off: usize = 0;
+    while (off < len) {
+        const n = send(m.greetd_fd, @ptrCast(@alignCast(buf + off)), len - off, MSG_NOSIGNAL);
+        if (n <= @as(isize, 0)) {
+            _ = fprintf(stderr, "acwm-greeter: greetd send failed: %s\n", strerror(__errno_location().*));
+            return false;
         }
-        if (m.greetd_len >= (@sizeOf(@TypeOf(m.greetd_buf)) -% @as(c_ulong, 1))) {
-            _ = fprintf(stderr, "acwm-greeter: greetd line too long\n");
-            return null;
-        }
-        var n: isize = recv(m.greetd_fd, @ptrCast(@alignCast(@as([*c]u8, @ptrCast(@alignCast(&m.greetd_buf))) + m.greetd_len)), (@sizeOf(@TypeOf(m.greetd_buf)) -% @as(c_ulong, 1)) -% m.greetd_len, 0);
-        _ = &n;
+        off += @intCast(n);
+    }
+    return true;
+}
+
+fn greetd_read_all(buf: [*]u8, len: usize) bool {
+    var off: usize = 0;
+    while (off < len) {
+        const n = recv(m.greetd_fd, @ptrCast(@alignCast(buf + off)), len - off, 0);
         if (n <= @as(isize, 0)) {
             _ = fprintf(stderr, "acwm-greeter: greetd closed: %s\n", if (n < @as(isize, 0)) strerror(__errno_location().*) else @constCast(@as([*c]const u8, "eof")));
-            return null;
+            return false;
         }
-        m.greetd_len +%= @bitCast(@as(c_long, n));
+        off += @intCast(n);
     }
-    return undefined;
+    return true;
 }
 
 pub fn greetd_exchange(arg_req: [*c]const u8) callconv(.c) [*c]cJSON {
-    var req = arg_req;
-    _ = &req;
+    const req = arg_req;
     // Take ownership of the caller's printed JSON (the cJSON_Print...
     // output, which for auth responses contains the password): free it on
     // every exit so the plaintext never lingers in the heap for the life
@@ -758,30 +758,34 @@ pub fn greetd_exchange(arg_req: [*c]const u8) callconv(.c) [*c]cJSON {
     defer free(@ptrCast(@constCast(req)));
     if (req == null)
         return null;
-    var len: usize = strlen(req);
-    _ = &len;
-    var buf: [*c]u8 = @ptrCast(@alignCast(malloc(len +% @as(usize, 2))));
-    _ = &buf;
-    if (!(buf != null)) return null;
-    _ = memcpy(@ptrCast(@alignCast(buf)), @ptrCast(@alignCast(req)), len);
-    buf[len] = '\n';
-    buf[len +% @as(usize, 1)] = '\x00';
-    var off: usize = 0;
-    _ = &off;
-    while (off <= len) {
-        var n: isize = send(m.greetd_fd, @ptrCast(@alignCast(buf + off)), (len +% @as(usize, 1)) -% off, MSG_NOSIGNAL);
-        _ = &n;
-        if (n <= @as(isize, 0)) {
-            _ = fprintf(stderr, "acwm-greeter: greetd send failed: %s\n", strerror(__errno_location().*));
-            free(@ptrCast(@alignCast(buf)));
-            return null;
-        }
-        off +%= @bitCast(@as(c_long, n));
+    const len: usize = strlen(req);
+    if (len > GREETD_MSG_MAX) {
+        _ = fprintf(stderr, "acwm-greeter: greetd request too large\n");
+        return null;
     }
-    free(@ptrCast(@alignCast(buf)));
-    var line: [*c]u8 = greetd_readline();
-    _ = &line;
-    if (!(line != null)) return null;
+    // greetd IPC framing: u32 length in native byte order, then JSON.
+    var len32: u32 = @intCast(len);
+    var hdr: [4]u8 = undefined;
+    @memcpy(&hdr, std.mem.asBytes(&len32));
+    if (!greetd_write_all(&hdr, hdr.len)) return null;
+    if (!greetd_write_all(@ptrCast(req), len)) return null;
+
+    var rhdr: [4]u8 = undefined;
+    if (!greetd_read_all(&rhdr, rhdr.len)) return null;
+    var rlen32: u32 = undefined;
+    @memcpy(std.mem.asBytes(&rlen32), &rhdr);
+    const rlen: usize = @intCast(rlen32);
+    if (rlen > GREETD_MSG_MAX) {
+        _ = fprintf(stderr, "acwm-greeter: greetd reply too large\n");
+        return null;
+    }
+    const line: [*c]u8 = @ptrCast(@alignCast(malloc(rlen + 1)));
+    if (line == null) return null;
+    if (rlen > 0 and !greetd_read_all(line, rlen)) {
+        free(@ptrCast(@alignCast(line)));
+        return null;
+    }
+    line[rlen] = 0;
     var json: [*c]cJSON = cJSON_Parse(line);
     _ = &json;
     if (!(json != null)) {
@@ -834,25 +838,27 @@ fn greetd_handle_auth_response_once(resp: [*c]cJSON) c_int {
         _ = &msg;
         var kind: [*c]const u8 = greetd_str(resp, "auth_message_type");
         _ = &kind;
-        var wants_response: bool = greetd_bool(resp, "auth_response");
-        _ = &wants_response;
         _ = snprintf(@ptrCast(@alignCast(&m.message)), @sizeOf(@TypeOf(m.message)), "%s", if (msg != null) msg else @as([*c]const u8, @ptrCast(@alignCast(@constCast("Authentication required")))));
         m.message_kind = AUTH_KIND_AUTH_MSG;
-        if (!wants_response) {
-            // No answer expected: the driver sends an empty ack and keeps
-            // reading. Recursing here let a stream of these exhaust the
-            // stack before login.
-            return GREETER_ACK_PENDING;
+        const is_secret = (kind != null) and (strcmp(kind, "secret") == @as(c_int, 0));
+        const is_visible = (kind != null) and (strcmp(kind, "visible") == @as(c_int, 0));
+        if (is_secret or is_visible) {
+            m.state = ST_PASSWORD;
+            m.input_secret = is_secret;
+            m.password_len = 0;
+            m.password[@as(c_int, 0)] = '\x00';
+            if (is_visible)
+                m.message_kind = AUTH_KIND_INFO;
+            return 0;
         }
-        m.state = ST_PASSWORD;
-        m.password_len = 0;
-        m.password[@as(c_int, 0)] = '\x00';
-        if ((kind != null) and (strcmp(kind, "secret") == @as(c_int, 0))) {
-            m.message_kind = AUTH_KIND_AUTH_MSG;
+        // info/error (or unknown) messages are not questions: acknowledge
+        // with an empty response and keep reading the next greetd reply.
+        if ((kind != null) and (strcmp(kind, "error") == @as(c_int, 0))) {
+            m.message_kind = AUTH_KIND_ERROR;
         } else {
             m.message_kind = AUTH_KIND_INFO;
         }
-        return 0;
+        return GREETER_ACK_PENDING;
     }
     if (strcmp(@"type", "error") == @as(c_int, 0)) {
         var err_type: [*c]const u8 = greetd_str(resp, "error_type");
@@ -863,8 +869,7 @@ fn greetd_handle_auth_response_once(resp: [*c]cJSON) c_int {
         m.message_kind = AUTH_KIND_ERROR;
         if ((err_type != null) and (strcmp(err_type, "auth_error") == @as(c_int, 0))) {
             m.state = ST_USERNAME;
-            m.username_len = 0;
-            m.username[@as(c_int, 0)] = '\x00';
+            m.input_secret = true;
             m.password_len = 0;
             m.password[@as(c_int, 0)] = '\x00';
             return 0;
@@ -896,7 +901,6 @@ pub fn greetd_handle_auth_response(arg_resp: [*c]cJSON) callconv(.c) c_int {
         var ack: [*c]cJSON = cJSON_CreateObject();
         _ = &ack;
         _ = cJSON_AddStringToObject(ack, "type", "post_auth_message_response");
-        _ = cJSON_AddStringToObject(ack, "response", "");
         const next_reply: [*c]cJSON = greetd_exchange(cJSON_PrintUnformatted(ack));
         _ = &next_reply;
         cJSON_Delete(ack);
@@ -912,6 +916,17 @@ pub fn greetd_start_session() callconv(.c) bool {
     var req: [*c]cJSON = cJSON_CreateObject();
     _ = &req;
     _ = cJSON_AddStringToObject(req, "type", "start_session");
+    // greetd requires the command vector in start_session; the greeter
+    // compositor does not read a user-session command from greetd's config.
+    const cmd_env = getenv("ACWM_GREETER_COMMAND");
+    const cmd_str: [*c]const u8 = if ((cmd_env != null) and (@as(c_int, cmd_env.*) != 0))
+        @ptrCast(@alignCast(cmd_env))
+    else
+        @ptrCast(@alignCast(@as([*:0]const u8, "acwm")));
+    var cmd: [*c]cJSON = cJSON_CreateArray();
+    _ = &cmd;
+    _ = cJSON_AddItemToArray(cmd, cJSON_CreateString(cmd_str));
+    _ = cJSON_AddItemToObject(req, "cmd", cmd);
     var env: [*c]cJSON = cJSON_CreateArray();
     _ = &env;
     _ = cJSON_AddItemToArray(env, cJSON_CreateString("XDG_SESSION_TYPE=wayland"));
@@ -956,8 +971,8 @@ pub fn greetd_authenticate() callconv(.c) void {
     cJSON_Delete(resp);
     if (r == @as(c_int, 1)) {
         if (greetd_start_session()) {
+            greeter_quit_compositor();
             m.running = false;
-            greeter_refresh();
             return;
         }
         m.state = ST_USERNAME;
@@ -992,8 +1007,8 @@ pub fn greetd_post_response(arg_response: [*c]const u8) callconv(.c) void {
     cJSON_Delete(resp);
     if (r == @as(c_int, 1)) {
         if (greetd_start_session()) {
+            greeter_quit_compositor();
             m.running = false;
-            greeter_refresh();
             return;
         }
         m.state = ST_USERNAME;
@@ -1004,6 +1019,29 @@ pub fn greetd_post_response(arg_response: [*c]const u8) callconv(.c) void {
         m.state = ST_USERNAME;
     }
     greeter_refresh();
+}
+
+/// greetd starts the user session only after the greeter compositor
+/// process exits. The greeter is a client of the greeter acwm instance, so
+/// ask that compositor to quit over its IPC socket once authentication
+/// succeeds.
+fn greeter_quit_compositor() void {
+    const raw = getenv("ACWM_INSTANCE_SIGNATURE");
+    if ((raw == null) or (@as(c_int, raw.*) == 0)) return;
+    const path: [*c]const u8 = @ptrCast(@alignCast(raw));
+    var addr: struct_sockaddr_un = undefined;
+    if (strlen(path) >= @sizeOf(@TypeOf(addr.sun_path))) return;
+    const sfd = socket(PF_LOCAL, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (sfd < @as(c_int, 0)) return;
+    defer _ = close(sfd);
+    _ = memset(@ptrCast(@alignCast(&addr)), 0, @sizeOf(@TypeOf(addr)));
+    addr.sun_family = PF_LOCAL;
+    _ = memcpy(@ptrCast(@alignCast(&addr.sun_path)), path, strlen(path) + 1);
+    if (connect(sfd, __CONST_SOCKADDR_ARG{
+        .__sockaddr__ = @ptrCast(@alignCast(&addr)),
+    }, @truncate(@sizeOf(@TypeOf(addr)))) < @as(c_int, 0)) return;
+    const cmd = "dispatch quit\n";
+    _ = send(sfd, @ptrCast(@alignCast(cmd.ptr)), cmd.len, MSG_NOSIGNAL);
 }
 
 pub fn greetd_connect() callconv(.c) bool {
@@ -1093,7 +1131,10 @@ pub fn greeter_render() callconv(.c) void {
     var ty: f64 = @floatFromInt(panel_y +% @as(u32, GREETER_PAD));
     _ = &ty;
     greeter_draw_text(cr, "acwm", tx, ty, GREETER_COL_ACCENT);
-    var prompt: [*c]const u8 = if (m.state == @as(enum_greeter_ui_state, ST_PASSWORD)) @constCast("Password:") else @constCast("Username:");
+    var prompt: [*c]const u8 = if (m.state == @as(enum_greeter_ui_state, ST_PASSWORD))
+        (if (m.input_secret) @constCast("Password:") else @constCast("Response:"))
+    else
+        @constCast("Username:");
     _ = &prompt;
     var pw: f64 = @floatFromInt(greeter_text_width(cr, prompt));
     _ = &pw;
@@ -1108,7 +1149,7 @@ pub fn greeter_render() callconv(.c) void {
     greeter_draw_text(cr, prompt, tx, in_y + (@as(f64, @floatFromInt(GREETER_INPUT_H - @as(c_int, 16))) / @as(f64, 2.0)), GREETER_COL_DIM);
     var shown: [256]u8 = undefined;
     _ = &shown;
-    if (m.state == @as(enum_greeter_ui_state, ST_PASSWORD)) {
+    if ((m.state == @as(enum_greeter_ui_state, ST_PASSWORD)) and m.input_secret) {
         var shown_len: usize = 0;
         _ = &shown_len;
         {
@@ -1126,6 +1167,8 @@ pub fn greeter_render() callconv(.c) void {
             }
         }
         shown[shown_len] = '\x00';
+    } else if (m.state == @as(enum_greeter_ui_state, ST_PASSWORD)) {
+        _ = snprintf(@ptrCast(@alignCast(&shown)), @sizeOf(@TypeOf(shown)), "%s", @as([*c]u8, @ptrCast(@alignCast(&m.password))));
     } else {
         _ = snprintf(@ptrCast(@alignCast(&shown)), @sizeOf(@TypeOf(shown)), "%s", @as([*c]u8, @ptrCast(@alignCast(&m.username))));
     }
@@ -1213,9 +1256,11 @@ pub fn greeter_submit() callconv(.c) void {
         greetd_authenticate();
     } else if (m.state == @as(enum_greeter_ui_state, ST_PASSWORD)) {
         m.state = ST_WAIT;
+        m.message[@as(c_int, 0)] = '\x00';
         greeter_refresh();
         greetd_post_response(@ptrCast(@alignCast(&m.password)));
         _ = memset(@ptrCast(@alignCast(@as([*c]u8, @ptrCast(@alignCast(&m.password))))), 0, @sizeOf(@TypeOf(m.password)));
+        m.password_len = 0;
     }
 }
 
@@ -1223,6 +1268,7 @@ pub fn greeter_cancel_auth() callconv(.c) void {
     if (m.state != @as(enum_greeter_ui_state, ST_USERNAME)) {
         greetd_cancel();
         m.state = ST_USERNAME;
+        m.input_secret = true;
         m.password_len = 0;
         m.password[@as(c_int, 0)] = '\x00';
         m.message[@as(c_int, 0)] = '\x00';
@@ -1630,8 +1676,162 @@ pub fn greeter_signal(arg_signal_number: c_int) callconv(.c) void {
 }
 
 pub fn usage() callconv(.c) c_int {
-    _ = printf("acwm-greeter — greetd greeter client for acwm\n\n  Runs inside the acwm greeter session and provides the\n  username/password UI over greetd. Requires GREETD_SOCK.\n\n  Environment:\n    GREETD_SOCK         greetd IPC socket (required)\n    ACWM_GREETER_FONT   pango font (default \"sans 11\")\n");
+    _ = printf("acwm-greeter — greetd greeter client for acwm\n\n  Runs inside the acwm greeter session and provides the\n  username/password UI over greetd. Requires GREETD_SOCK.\n\n  Environment:\n    GREETD_SOCK            greetd IPC socket (required)\n    ACWM_GREETER_FONT      pango font (default \"sans 11\")\n    ACWM_GREETER_COMMAND   session command sent to greetd (default \"acwm\")\n    ACWM_INSTANCE_SIGNATURE greeter compositor IPC socket (set by acwm)\n");
     return 0;
+}
+
+const testing = std.testing;
+
+extern "c" fn socketpair(domain: c_int, typ: c_int, protocol: c_int, sv: *[2]c_int) c_int;
+
+fn testDupZ(s: []const u8) [*c]u8 {
+    const p: [*c]u8 = @ptrCast(@alignCast(malloc(s.len + 1)));
+    if (p == null) return null;
+    @memcpy(p[0..s.len], s);
+    p[s.len] = 0;
+    return p;
+}
+
+fn testRecvExact(fd: c_int, buf: [*]u8, len: usize) bool {
+    var off: usize = 0;
+    while (off < len) {
+        const n = recv(fd, @ptrCast(@alignCast(buf + off)), len - off, 0);
+        if (n <= @as(isize, 0)) return false;
+        off += @intCast(n);
+    }
+    return true;
+}
+
+fn testSendFrame(fd: c_int, json: []const u8) bool {
+    var frame: [4096]u8 = undefined;
+    if (json.len + 4 > frame.len) return false;
+    var len32: u32 = @intCast(json.len);
+    @memcpy(frame[0..4], std.mem.asBytes(&len32));
+    @memcpy(frame[4 .. 4 + json.len], json);
+    var off: usize = 0;
+    const total = 4 + json.len;
+    while (off < total) {
+        const n = send(fd, @ptrCast(@alignCast(&frame[off])), total - off, 0);
+        if (n <= @as(isize, 0)) return false;
+        off += @intCast(n);
+    }
+    return true;
+}
+
+fn testRecvFrame(fd: c_int, out: []u8) ?[]const u8 {
+    var hdr: [4]u8 = undefined;
+    if (!testRecvExact(fd, &hdr, hdr.len)) return null;
+    var len32: u32 = undefined;
+    @memcpy(std.mem.asBytes(&len32), &hdr);
+    const len: usize = @intCast(len32);
+    if (len > out.len) return null;
+    if (len > 0 and !testRecvExact(fd, out.ptr, len)) return null;
+    return out[0..len];
+}
+
+fn testParse(s: [*:0]const u8) [*c]cJSON {
+    return cJSON_Parse(@ptrCast(@alignCast(s)));
+}
+
+test "greetd_exchange uses native-endian length framing and parses reply" {
+    var sv: [2]c_int = undefined;
+    try testing.expectEqual(@as(c_int, 0), socketpair(PF_LOCAL, SOCK_STREAM, 0, &sv));
+    defer _ = close(sv[0]);
+    defer _ = close(sv[1]);
+    try testing.expect(testSendFrame(sv[1], "{\"type\":\"success\"}"));
+
+    m.greetd_fd = sv[0];
+    defer m.greetd_fd = -1;
+    const resp = greetd_exchange(testDupZ("{\"type\":\"cancel_session\"}"));
+    try testing.expect(resp != null);
+    defer cJSON_Delete(resp);
+    const typ = greetd_str(resp, "type");
+    try testing.expect(typ != null);
+    try testing.expectEqual(@as(c_int, 0), strcmp(typ, "success"));
+
+    var got_buf: [256]u8 = undefined;
+    const got = testRecvFrame(sv[1], got_buf[0..]) orelse {
+        try testing.expect(false);
+        return error.TestUnexpectedResult;
+    };
+    try testing.expectEqualStrings("{\"type\":\"cancel_session\"}", got);
+}
+
+test "greetd_start_session sends cmd and env" {
+    var sv: [2]c_int = undefined;
+    try testing.expectEqual(@as(c_int, 0), socketpair(PF_LOCAL, SOCK_STREAM, 0, &sv));
+    defer _ = close(sv[0]);
+    defer _ = close(sv[1]);
+    try testing.expect(testSendFrame(sv[1], "{\"type\":\"success\"}"));
+
+    m.greetd_fd = sv[0];
+    defer m.greetd_fd = -1;
+    try testing.expect(greetd_start_session());
+
+    var got_buf: [2048]u8 = undefined;
+    const got = testRecvFrame(sv[1], got_buf[0..]) orelse {
+        try testing.expect(false);
+        return error.TestUnexpectedResult;
+    };
+    got_buf[got.len] = 0;
+    const obj = cJSON_Parse(@ptrCast(&got_buf));
+    try testing.expect(obj != null);
+    defer cJSON_Delete(obj);
+
+    const cmd = cJSON_GetObjectItemCaseSensitive(obj, "cmd");
+    try testing.expect(cmd != null);
+    try testing.expectEqual(@as(c_int, 1), cJSON_GetArraySize(cmd));
+    const first = cJSON_GetArrayItem(cmd, 0);
+    try testing.expect(first != null);
+    try testing.expect(cJSON_IsString(first) != 0);
+    try testing.expectEqualStrings("acwm", std.mem.span(@as([*:0]const u8, @ptrCast(first.*.valuestring))));
+
+    const env = cJSON_GetObjectItemCaseSensitive(obj, "env");
+    try testing.expect(env != null);
+    try testing.expect(cJSON_GetArraySize(env) >= 1);
+}
+
+test "greetd auth messages prompt for secret and visible input instead of auto-acknowledging" {
+    m.state = ST_WAIT;
+    m.input_secret = true;
+    m.message[0] = 0;
+
+    const secret = testParse("{\"type\":\"auth_message\",\"auth_message_type\":\"secret\",\"auth_message\":\"Password: \"}");
+    try testing.expect(secret != null);
+    defer cJSON_Delete(secret);
+    try testing.expectEqual(@as(c_int, 0), greetd_handle_auth_response_once(secret));
+    try testing.expectEqual(@as(enum_greeter_ui_state, @intCast(ST_PASSWORD)), m.state);
+    try testing.expect(m.input_secret);
+    try testing.expectEqualStrings("Password: ", std.mem.span(@as([*:0]const u8, @ptrCast(&m.message))));
+
+    m.state = ST_WAIT;
+    m.input_secret = true;
+    const visible = testParse("{\"type\":\"auth_message\",\"auth_message_type\":\"visible\",\"auth_message\":\"OTP: \"}");
+    try testing.expect(visible != null);
+    defer cJSON_Delete(visible);
+    try testing.expectEqual(@as(c_int, 0), greetd_handle_auth_response_once(visible));
+    try testing.expectEqual(@as(enum_greeter_ui_state, @intCast(ST_PASSWORD)), m.state);
+    try testing.expect(!m.input_secret);
+
+    const info = testParse("{\"type\":\"auth_message\",\"auth_message_type\":\"info\",\"auth_message\":\"hello\"}");
+    try testing.expect(info != null);
+    defer cJSON_Delete(info);
+    try testing.expectEqual(GREETER_ACK_PENDING, greetd_handle_auth_response_once(info));
+
+    const success = testParse("{\"type\":\"success\"}");
+    try testing.expect(success != null);
+    defer cJSON_Delete(success);
+    try testing.expectEqual(@as(c_int, 1), greetd_handle_auth_response_once(success));
+
+    const err = testParse("{\"type\":\"error\",\"error_type\":\"auth_error\",\"description\":\"bad password\"}");
+    try testing.expect(err != null);
+    defer cJSON_Delete(err);
+    _ = memset(&m.username, 0, @sizeOf(@TypeOf(m.username)));
+    _ = memcpy(&m.username, "alice", 5);
+    m.username_len = 5;
+    try testing.expectEqual(@as(c_int, 0), greetd_handle_auth_response_once(err));
+    try testing.expectEqual(@as(enum_greeter_ui_state, @intCast(ST_USERNAME)), m.state);
+    try testing.expectEqualStrings("alice", std.mem.sliceTo(&m.username, 0));
 }
 
 pub fn client_main(arg_argc: c_int, arg_argv: [*c][*c]u8) c_int {
@@ -1686,6 +1886,7 @@ pub fn client_main(arg_argc: c_int, arg_argv: [*c][*c]u8) c_int {
     wl_surface_commit(m.surface);
     _ = wl_display_roundtrip(m.display);
     m.state = ST_USERNAME;
+    m.input_secret = true;
     m.message[@as(c_int, 0)] = '\x00';
     m.scale = 1;
     greeter_refresh();

@@ -9,10 +9,12 @@ acwm-greeter \- greetd greeter client for acwm
 .SH DESCRIPTION
 \fBacwm-greeter\fP is a standalone greeter client implementing the
 .B greetd
-IPC protocol (JSON over \fB$GREETD_SOCK\fP). It renders a minimal
-username/password overlay as a layer-shell surface and hands the
-authenticated session back to greetd, which starts the user's session
-command from \fBgreetd\fR(1)'s configuration.
+IPC protocol (length-prefixed JSON over \fB$GREETD_SOCK\fP). It renders a
+minimal username/password overlay as a layer-shell surface and hands the
+authenticated session back to greetd with the session command
+(\fBacwm\fP by default, or \fIACWM_GREETER_COMMAND\fP). After a successful
+login it asks the greeter compositor to exit via its IPC socket so greetd
+can start the user session.
 
 It is intended to run inside the \fBacwm\fP greeter session: greetd starts
 acwm as the greeter compositor, and the greeter user's acwm config starts
@@ -27,6 +29,14 @@ Path to the greetd IPC socket (set by greetd). Required.
 .TP
 .B ACWM_GREETER_FONT
 Pango font description for the UI (default `sans 11`).
+.TP
+.B ACWM_GREETER_COMMAND
+Session executable sent to greetd in the \fBstart_session\fP command
+vector (default `acwm`). Must be a single executable path or name on PATH.
+.TP
+.B ACWM_INSTANCE_SIGNATURE
+IPC socket of the greeter compositor instance. Used to ask the compositor
+to quit after a successful login; set by acwm for its child processes.
 
 .SH KEYS
 .TP
