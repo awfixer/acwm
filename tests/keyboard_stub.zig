@@ -1074,3 +1074,6 @@ export fn stub_die(fmt: [*c]const u8, message: [*c]const u8) callconv(.c) noretu
     stub_die_calls += 1;
     std.process.exit(1);
 }
+
+pub export fn menu_is_open() bool { return false; }
+pub export fn menu_handle_key(arg_s: u32) bool { _ = arg_s; return false; }

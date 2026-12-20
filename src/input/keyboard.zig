@@ -33,6 +33,8 @@ extern fn pointer_hide_cursor(data: ?*anyopaque) callconv(.c) i32;
 extern fn session_lock_focus_missing() callconv(.c) bool;
 extern fn session_lock_focus_restore() callconv(.c) void;
 extern fn switcher_is_active() callconv(.c) bool;
+extern fn menu_is_open() callconv(.c) bool;
+extern fn menu_handle_key(sym: u32) callconv(.c) bool;
 extern fn switcher_close() callconv(.c) void;
 extern fn switcher_commit() callconv(.c) void;
 extern fn toggle_overview(arg: [*c]const c.Arg) callconv(.c) i32;
@@ -586,6 +588,15 @@ export fn handle_keyboard_key(listener: [*c]c.struct_wl_listener, data: ?*anyopa
             group.keysyms[i] = syms[i];
     }
     const local_syms: [*c]c.xkb_keysym_t = &group.keysyms;
+
+    if (menu_is_open()) {
+        if (event.*.state == c.WL_KEYBOARD_KEY_STATE_PRESSED) {
+            var mi: i32 = 0;
+            while (mi < nsyms) : (mi += 1)
+                _ = menu_handle_key(local_syms[@intCast(mi)]);
+        }
+        return;
+    }
 
     var handled: i32 = 0;
     const mods = wlr_keyboard_get_modifiers(group.keyboard);

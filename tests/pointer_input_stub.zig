@@ -1500,3 +1500,7 @@ pub export fn handle_drag_icon_destroy(arg_l: [*c]struct_wl_listener, arg_d: ?*a
     _ = &d;
     stub_handle_icon_destroy += 1;
 }
+
+pub export fn menu_is_open() bool { return false; }
+pub export fn menu_handle_button(arg_x: f64, arg_y: f64, arg_b: u32) bool { _ = arg_x; _ = arg_y; _ = arg_b; return false; }
+pub export fn menu_handle_motion(arg_x: f64, arg_y: f64) bool { _ = arg_x; _ = arg_y; return false; }

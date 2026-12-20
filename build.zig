@@ -1517,6 +1517,19 @@ pub fn build(b: *std.Build) void {
         compositor.root_module.addObject(bar_obj);
     }
 
+    // Native in-process menu widget (bar/tray/dock/desktop popup menus).
+    {
+        const menu_mod = b.createModule(.{
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .root_source_file = b.path("src/bar/menu.zig"),
+        });
+        menu_mod.addImport("cc", compat_mod);
+        const menu_obj = b.addObject(.{ .name = "acwm-menu", .root_module = menu_mod });
+        compositor.root_module.addObject(menu_obj);
+    }
+
     // Zig twin of text-input (slice 78).
     {
         const ti_mod = b.createModule(.{

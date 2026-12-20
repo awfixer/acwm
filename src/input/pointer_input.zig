@@ -58,6 +58,9 @@ extern fn switcher_close() callconv(.c) void;
 extern fn switcher_commit_client(cl: [*c]Client) callconv(.c) void;
 extern fn switcher_client_at(x: f64, y: f64) callconv(.c) [*c]Client;
 extern fn bar_handle_button_press(x: f64, y: f64, button: u32) callconv(.c) bool;
+extern fn menu_is_open() callconv(.c) bool;
+extern fn menu_handle_button(x: f64, y: f64, button: u32) callconv(.c) bool;
+extern fn menu_handle_motion(x: f64, y: f64) callconv(.c) bool;
 extern fn acwm_bar_decoration_close_contains(bar: [*c]Bar, x: f64, y: f64) callconv(.c) bool;
 extern fn acwm_bar_decoration_set_close_hover(bar: [*c]Bar, hover: bool) callconv(.c) void;
 extern fn acwm_scene_node_get_ignore_hit(node: [*c]c.struct_wlr_scene_node) callconv(.c) bool;
@@ -506,6 +509,11 @@ export fn pointer_process_motion(time: u32, device: [*c]c.struct_wlr_input_devic
         }
     }
 
+    if (menu_is_open()) {
+        _ = menu_handle_motion(c.server.cursor.*.x, c.server.cursor.*.y);
+        return;
+    }
+
     c.node_at_point(c.server.cursor.*.x, c.server.cursor.*.y, &surface, &hover_client, null, &bar, &sx, &sy);
 
     if (c.server.cursor_mode != c.CurMove and c.server.cursor_mode != c.CurResize) {
@@ -872,6 +880,9 @@ export fn pointer_process_button_press(event: [*c]c.struct_wlr_pointer_button_ev
             set_selected_monitor(monitor_at_point(c.server.cursor.*.x, c.server.cursor.*.y));
             if (c.server.session_locked != 0)
                 return false;
+
+            if (menu_handle_button(c.server.cursor.*.x, c.server.cursor.*.y, event.*.button))
+                return true;
 
             if (switcher_is_active() and (event.*.button == c.BTN_LEFT or event.*.button == c.BTN_RIGHT)) {
                 const switcher_c = switcher_client_at(c.server.cursor.*.x, c.server.cursor.*.y);

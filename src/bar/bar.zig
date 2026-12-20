@@ -14,7 +14,9 @@ extern fn tray_cleanup() callconv(.c) void;
 extern fn tray_reload() callconv(.c) void;
 extern fn tray_sync_bar(bar: [*c]Bar) callconv(.c) void;
 extern fn tray_detach_bar(bar: [*c]Bar) callconv(.c) void;
-extern fn tray_click(item: ?*anyopaque, button: u32) callconv(.c) void;
+extern fn tray_click(item: ?*anyopaque, button: u32, x: f64, y: f64) callconv(.c) void;
+extern fn menu_close() callconv(.c) void;
+extern fn menu_cleanup() callconv(.c) void;
 extern fn bind_to_view(arg: [*c]const c.Arg) callconv(.c) i32;
 extern fn arrange_layers(m: [*c]Monitor) callconv(.c) void;
 extern fn get_monitor_active_tagset(m: [*c]const Monitor) callconv(.c) u32;
@@ -429,6 +431,7 @@ export fn bar_monitor_destroy(m: [*c]Monitor) callconv(.c) void {
 }
 
 export fn bar_config_reload() callconv(.c) void {
+    menu_close();
     const head: [*c]c.struct_wl_list = @ptrCast(&c.server.monitors);
     var pos = c.server.monitors.next;
     while (pos != head) : (pos = pos.*.next) {
@@ -449,6 +452,7 @@ export fn bar_config_reload() callconv(.c) void {
 }
 
 export fn bar_update_lock() callconv(.c) void {
+    if (c.server.session_locked != 0) menu_close();
     const head: [*c]c.struct_wl_list = @ptrCast(&c.server.monitors);
     var pos = c.server.monitors.next;
     while (pos != head) : (pos = pos.*.next) {
@@ -478,7 +482,7 @@ export fn bar_handle_button_press(x: f64, y: f64, button: u32) callconv(.c) bool
                 return true;
             },
             c.BarNodeTypeTray => {
-                tray_click(btn.*.item, button);
+                tray_click(btn.*.item, button, x, y);
                 return true;
             },
             else => {},
@@ -514,6 +518,7 @@ export fn bar_tray_sync_all() callconv(.c) void {
 }
 
 export fn bar_cleanup() callconv(.c) void {
+    menu_cleanup();
     c.wl_list_remove(&bar_print_status_listener.link);
     const head: [*c]c.struct_wl_list = @ptrCast(&c.server.monitors);
     var pos = c.server.monitors.next;

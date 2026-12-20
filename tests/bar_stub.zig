@@ -532,15 +532,23 @@ pub export fn tray_detach_bar(arg_b: [*c]struct_AcwmBar) void {
     stub_tray_detach_calls += 1;
 }
 
-pub export fn tray_click(arg_i: ?*struct_AcwmTrayItem_32, arg_b: u32) void {
+pub export fn tray_click(arg_i: ?*struct_AcwmTrayItem_32, arg_b: u32, arg_x: f64, arg_y: f64) void {
     var i = arg_i;
     _ = &i;
     var b = arg_b;
     _ = &b;
+    var x = arg_x;
+    _ = &x;
+    var y = arg_y;
+    _ = &y;
     _ = &i;
     _ = &b;
+    _ = &x;
+    _ = &y;
     stub_tray_click_calls += 1;
 }
+pub export fn menu_close() void {}
+pub export fn menu_cleanup() void {}
 
 pub export var stub_bind_calls: c_int = 0;
 
