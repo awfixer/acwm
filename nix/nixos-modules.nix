@@ -80,9 +80,28 @@ in
     # secret (and trigger one-time v0 keyring migration) at login.
     systemd.packages = lib.optional cfg.oo7.enable cfg.oo7.package;
 
-    systemd.user.services = lib.mkIf cfg.oo7.enable {
-      oo7-daemon.wantedBy = [ "default.target" ];
-    };
+    systemd.user.services = lib.mkMerge [
+      (lib.mkIf cfg.oo7.enable {
+        oo7-daemon.wantedBy = [ "default.target" ];
+      })
+      {
+        acwm-launch = {
+          description = "acwm application launcher";
+          documentation = [ "man:acwm-launch(1)" ];
+          after = [ "graphical-session.target" ];
+          partOf = [ "graphical-session.target" ];
+          requisite = [ "graphical-session.target" ];
+          wantedBy = [ "graphical-session.target" ];
+          serviceConfig = {
+            Type = "simple";
+            ExecStart = "${cfg.package}/bin/acwm-launch --daemon";
+            Restart = "on-failure";
+            RestartSec = 2;
+            StandardError = "journal";
+          };
+        };
+      }
+    ];
 
     # oo7-daemon needs CAP_IPC_LOCK to lock secret memory; the unit shipped by
     # cfg.oo7.package executes /run/wrappers/bin/oo7-daemon.

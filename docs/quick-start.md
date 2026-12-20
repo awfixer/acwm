@@ -60,7 +60,7 @@ acwm's supported session uses its own companion tools and built-in shell:
 
 | Category | Component |
 | :--- | :--- |
-| Application Launcher | `acwm-launch` |
+| Application Launcher | `acwm-launch` (`acwm-launch.service` user unit preloads it) |
 | Terminal Emulator | Your choice; the default config uses `foot` |
 | Status Bar | Built-in in-process bar (`bar_enable=1`); external bars are not part of the supported session |
 | Clipboard | Built-in in-process clipboard and primary-selection persistence (the latest copy survives closing the source app) |

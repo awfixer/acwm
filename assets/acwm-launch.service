@@ -1,0 +1,16 @@
+[Unit]
+Description=acwm application launcher
+Documentation=man:acwm-launch(1)
+After=graphical-session.target
+Requisite=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=@bindir@/acwm-launch --daemon
+Restart=on-failure
+RestartSec=2
+StandardError=journal
+
+[Install]
+WantedBy=graphical-session.target

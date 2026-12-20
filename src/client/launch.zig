@@ -11,6 +11,20 @@ extern "c" fn tolower(ch: c_int) c_int;
 const __helpers = std.zig.c_translation.helpers;
 const __builtin = std.zig.c_translation.builtins;
 
+const AF_UNIX = c_.AF_UNIX;
+const MSG_NOSIGNAL = c_.MSG_NOSIGNAL;
+const POLLERR = c_.POLLERR;
+const POLLHUP = c_.POLLHUP;
+const SOCK_CLOEXEC = c_.SOCK_CLOEXEC;
+const SOCK_STREAM = c_.SOCK_STREAM;
+const accept = c_.accept;
+const bind = c_.bind;
+const listen = c_.listen;
+const recv = c_.recv;
+const send = c_.send;
+const socket = c_.socket;
+const unlink = c_.unlink;
+const struct_sockaddr_un = c_.struct_sockaddr_un;
 const CAIRO_ANTIALIAS_BEST = c_.CAIRO_ANTIALIAS_BEST;
 const CAIRO_FORMAT_ARGB32 = c_.CAIRO_FORMAT_ARGB32;
 const CAIRO_OPERATOR_OVER = c_.CAIRO_OPERATOR_OVER;
@@ -359,6 +373,9 @@ pub const struct_acwm_launch_state = extern struct {
     pointer_x: f64 = 0,
     pointer_y: f64 = 0,
     output_name: [*c]u8 = null,
+    visible: bool = false,
+    daemon_mode: bool = false,
+    listen_fd: c_int = -1,
 };
 
 pub const toplevel_listener: struct_zwlr_foreign_toplevel_handle_v1_listener = struct_zwlr_foreign_toplevel_handle_v1_listener{
@@ -805,6 +822,9 @@ pub fn zwlr_layer_surface_v1_destroy(arg_zwlr_layer_surface_v1_1: ?*struct_zwlr_
 }
 
 pub var m: struct_acwm_launch_state = @import("std").mem.zeroes(struct_acwm_launch_state);
+const LAUNCH_SOCKET_PATH_MAX = 108;
+var launch_socket_path: [LAUNCH_SOCKET_PATH_MAX]u8 = std.mem.zeroes([LAUNCH_SOCKET_PATH_MAX]u8);
+var launch_socket_path_len: usize = 0;
 
 pub fn acwm_launch_signal(arg_signal_number: c_int) callconv(.c) void {
     var signal_number = arg_signal_number;
@@ -955,6 +975,35 @@ pub fn acwm_launch_path_is_file(arg_path: [*c]const u8) callconv(.c) bool {
     _ = &st;
     if (!(path != null) or !(@as(c_int, path[@as(c_int, 0)]) != 0)) return false;
     return (stat(path, &st) == @as(c_int, 0)) and ((st.st_mode & @as(__mode_t, __S_IFMT)) == @as(__mode_t, @bitCast(@as(c_int, __S_IFREG))));
+}
+
+fn acwm_launch_try_exec_ok(arg_tryexec: [*c]const u8) bool {
+    if (arg_tryexec == null or arg_tryexec[0] == 0) return true;
+    const name = std.mem.span(arg_tryexec);
+    if (std.mem.indexOfScalar(u8, name, '/') != null) {
+        return acwm_launch_path_is_file(arg_tryexec) and c_.access(arg_tryexec, c_.X_OK) == 0;
+    }
+    // Desktop Entry spec: a bare TryExec name is resolved in $PATH, not
+    // relative to the launcher's working directory.
+    const path_env = getenv("PATH");
+    const search_path = if (path_env != null and path_env[0] != 0)
+        std.mem.span(path_env)
+    else
+        "/usr/local/bin:/usr/bin:/bin";
+    var it = std.mem.splitScalar(u8, search_path, ':');
+    while (it.next()) |dir| {
+        var buf: [4096]u8 = undefined;
+        const candidate = std.fmt.bufPrint(&buf, "{s}/{s}", .{
+            if (dir.len == 0) "." else dir,
+            name,
+        }) catch continue;
+        if (candidate.len >= buf.len) continue;
+        buf[candidate.len] = 0;
+        const cpath: [*c]const u8 = @ptrCast(&buf);
+        if (acwm_launch_path_is_file(cpath) and c_.access(cpath, c_.X_OK) == 0)
+            return true;
+    }
+    return false;
 }
 
 pub fn acwm_launch_has_id(arg_e: [*c]const struct_acwm_launch_entry, arg_id: [*c]const u8) callconv(.c) bool {
@@ -1660,6 +1709,7 @@ pub fn acwm_launch_refilter() callconv(.c) void {
                 while (i < m.entries_len) : (i +%= 1) {
                     var e: [*c]const struct_acwm_launch_entry = m.entries[i];
                     _ = &e;
+                    if (e.*.is_window and !e.*.running) continue;
                     var best: i32 = acwm_launch_score(@ptrCast(@alignCast(&m.input)), e.*.name);
                     _ = &best;
                     if (((best < @as(c_int, 0)) and (e.*.desc != null)) and (@as(c_int, e.*.desc[@as(c_int, 0)]) != 0)) {
@@ -1740,6 +1790,13 @@ pub fn acwm_launch_sort_entries() callconv(.c) void {
 }
 
 pub fn acwm_launch_toplevels_apply() callconv(.c) void {
+    {
+        var i: usize = 0;
+        _ = &i;
+        while (i < m.entries_len) : (i +%= 1) {
+            m.entries[i].*.running = false;
+        }
+    }
     {
         var i: usize = 0;
         _ = &i;
@@ -2069,11 +2126,11 @@ pub fn acwm_launch_launch(arg_e: [*c]struct_acwm_launch_entry) callconv(.c) void
             zwlr_foreign_toplevel_handle_v1_activate(e.*.toplevel, m.seat);
             _ = wl_display_flush(m.display);
         }
-        m.running = false;
+        acwm_launch_close();
         return;
     }
     acwm_launch_entry_spawn(e);
-    m.running = false;
+    acwm_launch_close();
 }
 
 pub fn handle_buffer_release(arg_data: ?*anyopaque, arg_wl_buffer_1: ?*struct_wl_buffer) callconv(.c) void {
@@ -2453,7 +2510,7 @@ pub fn acwm_launch_layer_closed(arg_data: ?*anyopaque, arg_layer_surface: ?*stru
     _ = &layer_surface;
     _ = &data;
     _ = &layer_surface;
-    m.running = false;
+    acwm_launch_close();
 }
 
 pub fn acwm_launch_hover_at(arg_sx: f64, arg_sy: f64) callconv(.c) void {
@@ -2697,7 +2754,7 @@ pub fn acwm_launch_handle_keysym(arg_sym: xkb_keysym_t) callconv(.c) void {
     var sym = arg_sym;
     _ = &sym;
     if (sym == @as(xkb_keysym_t, XKB_KEY_Escape)) {
-        m.running = false;
+        acwm_launch_close();
         return;
     }
     if ((sym == @as(xkb_keysym_t, XKB_KEY_Return)) or (sym == @as(xkb_keysym_t, XKB_KEY_KP_Enter))) {
@@ -3129,7 +3186,7 @@ pub fn acwm_launch_small_font(arg_font: [*c]const u8) callconv(.c) [*c]u8 {
 }
 
 pub fn acwm_launch_usage() callconv(.c) void {
-    _ = fprintf(stderr, "Usage: acwm-launch [options]\n  -f, --font <pango font>     font description (default sans 10)\n  -w, --width <px>            logical window width\n  -r, --rows <n>              max visible rows\n  -o, --output <name>         output to show on\n  -h, --help                  show this help\n");
+    _ = fprintf(stderr, "Usage: acwm-launch [options]\n  -f, --font <pango font>     font description (default sans 10)\n  -w, --width <px>            logical window width\n  -r, --rows <n>              max visible rows\n  -o, --output <name>         output to show on\n  -d, --daemon                keep the launcher resident and activate it over a socket\n  -h, --help                  show this help\n");
 }
 
 pub fn acwm_launch_destroy() callconv(.c) void {
@@ -3180,6 +3237,12 @@ pub fn acwm_launch_destroy() callconv(.c) void {
     if (m.surface != null) {
         wl_surface_destroy(m.surface);
         m.surface = null;
+    }
+    if (m.listen_fd >= 0) {
+        _ = close(m.listen_fd);
+        m.listen_fd = -1;
+        _ = unlink(@ptrCast(&launch_socket_path));
+        launch_socket_path_len = 0;
     }
     if (m.display != null) {
         _ = wl_display_flush(m.display);
@@ -3241,12 +3304,154 @@ pub fn acwm_launch_destroy() callconv(.c) void {
     }
 }
 
+fn launch_socket_path_init() bool {
+    @memset(&launch_socket_path, 0);
+    launch_socket_path_len = 0;
+    const override = getenv("ACWM_LAUNCH_SOCKET");
+    if (override != null and override[0] != 0) {
+        const value = std.mem.span(override);
+        if (value.len == 0 or value.len >= launch_socket_path.len) return false;
+        @memcpy(launch_socket_path[0..value.len], value);
+        launch_socket_path_len = value.len;
+        return true;
+    }
+    const runtime = getenv("XDG_RUNTIME_DIR");
+    if (runtime == null or runtime[0] == 0) return false;
+    const base = std.mem.span(runtime);
+    const suffix = "/acwm-launch.sock";
+    if (base.len + suffix.len >= launch_socket_path.len) return false;
+    @memcpy(launch_socket_path[0..base.len], base);
+    @memcpy(launch_socket_path[base.len..][0..suffix.len], suffix);
+    launch_socket_path_len = base.len + suffix.len;
+    return true;
+}
+
+fn launch_sockaddr(addr: *struct_sockaddr_un) void {
+    addr.* = std.mem.zeroes(struct_sockaddr_un);
+    addr.sun_family = AF_UNIX;
+    @memcpy(addr.sun_path[0..launch_socket_path_len], launch_socket_path[0..launch_socket_path_len]);
+    addr.sun_path[launch_socket_path_len] = 0;
+}
+
+fn acwm_launch_service_request(cmd: u8) bool {
+    if (!launch_socket_path_init()) return false;
+    var addr: struct_sockaddr_un = undefined;
+    launch_sockaddr(&addr);
+    const fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return false;
+    defer _ = close(fd);
+    if (connect(fd, .{ .__sockaddr__ = @ptrCast(&addr) }, @sizeOf(struct_sockaddr_un)) < 0) return false;
+    const buf = [1]u8{cmd};
+    return send(fd, @ptrCast(&buf), buf.len, MSG_NOSIGNAL) == 1;
+}
+
+fn acwm_launch_service_listen() bool {
+    if (!launch_socket_path_init()) return false;
+    _ = unlink(@ptrCast(&launch_socket_path));
+    var addr: struct_sockaddr_un = undefined;
+    launch_sockaddr(&addr);
+    const fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return false;
+    if (bind(fd, .{ .__sockaddr__ = @ptrCast(&addr) }, @sizeOf(struct_sockaddr_un)) < 0) {
+        _ = close(fd);
+        return false;
+    }
+    if (listen(fd, 16) < 0) {
+        _ = close(fd);
+        _ = unlink(@ptrCast(&launch_socket_path));
+        return false;
+    }
+    m.listen_fd = fd;
+    return true;
+}
+
+fn acwm_launch_pick_output() void {
+    m.output = null;
+    m.scale = 0;
+    var output: [*c]struct_acwm_launch_output = undefined;
+    _ = &output;
+    {
+        output = @ptrCast(@alignCast(@as([*c]u8, @ptrCast(@alignCast((&m.outputs).*.next))) - @intFromPtr(&@as(*allowzero @TypeOf(output.*), @ptrFromInt(0)).link)));
+        while ((&output.*.link) != (&m.outputs)) : (output = @ptrCast(@alignCast(@as([*c]u8, @ptrCast(@alignCast(output.*.link.next))) - @intFromPtr(&@as(*allowzero @TypeOf(output.*), @ptrFromInt(0)).link)))) {
+            if (((m.output_name != null) and (output.*.name != null)) and (strcmp(output.*.name, m.output_name) == @as(c_int, 0))) {
+                m.output = output.*.wl_output;
+                if (output.*.scale > @as(c_int, 0)) {
+                    m.scale = output.*.scale;
+                }
+                break;
+            }
+        }
+    }
+    if (!(m.output != null)) {
+        {
+            output = @ptrCast(@alignCast(@as([*c]u8, @ptrCast(@alignCast((&m.outputs).*.next))) - @intFromPtr(&@as(*allowzero @TypeOf(output.*), @ptrFromInt(0)).link)));
+            while ((&output.*.link) != (&m.outputs)) : (output = @ptrCast(@alignCast(@as([*c]u8, @ptrCast(@alignCast(output.*.link.next))) - @intFromPtr(&@as(*allowzero @TypeOf(output.*), @ptrFromInt(0)).link)))) {
+                m.output = output.*.wl_output;
+                break;
+            }
+        }
+        {
+            output = @ptrCast(@alignCast(@as([*c]u8, @ptrCast(@alignCast((&m.outputs).*.next))) - @intFromPtr(&@as(*allowzero @TypeOf(output.*), @ptrFromInt(0)).link)));
+            while ((&output.*.link) != (&m.outputs)) : (output = @ptrCast(@alignCast(@as([*c]u8, @ptrCast(@alignCast(output.*.link.next))) - @intFromPtr(&@as(*allowzero @TypeOf(output.*), @ptrFromInt(0)).link)))) {
+                if (output.*.scale > m.scale) {
+                    m.scale = output.*.scale;
+                }
+            }
+        }
+    }
+    if (m.scale <= 0) m.scale = 1;
+}
+
+fn acwm_launch_hide_surface() void {
+    if (m.layer_surface != null) {
+        zwlr_layer_surface_v1_destroy(m.layer_surface);
+        m.layer_surface = null;
+    }
+    if (m.surface != null) {
+        wl_surface_destroy(m.surface);
+        m.surface = null;
+    }
+    m.configured = false;
+    m.width = 0;
+    m.height = 0;
+    m.visible = false;
+    m.input_len = 0;
+    m.input[0] = 0;
+    m.selected = 0;
+    acwm_launch_refilter();
+    if (m.display != null) _ = wl_display_flush(m.display);
+}
+
+fn acwm_launch_show_surface() void {
+    if (m.visible or m.display == null) return;
+    m.input_len = 0;
+    m.input[0] = 0;
+    m.selected = 0;
+    if (m.foreign_manager != null) acwm_launch_toplevels_apply();
+    acwm_launch_sort_entries();
+    acwm_launch_refilter();
+    m.configured = false;
+    m.visible = true;
+    acwm_launch_pick_output();
+    acwm_launch_setup_surface();
+    _ = wl_display_flush(m.display);
+}
+
+fn acwm_launch_close() void {
+    if (m.daemon_mode) {
+        acwm_launch_hide_surface();
+    } else {
+        m.running = false;
+    }
+}
+
 pub fn client_main(arg_argc: c_int, arg_argv: [*c][*c]u8) c_int {
     var argc = arg_argc;
     _ = &argc;
     var argv = arg_argv;
     _ = &argv;
     _ = memset(@ptrCast(@alignCast(&m)), 0, @sizeOf(@TypeOf(m)));
+    m.listen_fd = -1;
     m.font = strdup("sans 10");
     m.desc_font = acwm_launch_small_font(m.font);
     m.max_rows = 8;
@@ -3289,13 +3494,26 @@ pub fn client_main(arg_argc: c_int, arg_argv: [*c][*c]u8) c_int {
     }
     var opt: c_int = undefined;
     _ = &opt;
+    {
+        var ai: c_int = 1;
+        while (ai < argc) : (ai += 1) {
+            const arg = argv[@intCast(ai)];
+            if (strcmp(arg, "--daemon") == 0 or strcmp(arg, "--service") == 0) {
+                argv[@intCast(ai)] = @constCast("-d");
+            }
+        }
+    }
     while ((blk: {
-        const tmp = getopt(argc, argv, "f:w:r:o:h");
+        const tmp = getopt(argc, argv, "df:w:r:o:h");
         opt = tmp;
         break :blk tmp;
     }) != -@as(c_int, 1)) {
         blk: {
             switch (opt) {
+                @as(c_int, 'd') => {
+                    m.daemon_mode = true;
+                    break :blk;
+                },
                 @as(c_int, 'f') => {
                     free(@ptrCast(@alignCast(m.font)));
                     m.font = strdup(optarg);
@@ -3336,6 +3554,13 @@ pub fn client_main(arg_argc: c_int, arg_argv: [*c][*c]u8) c_int {
     if (m.max_rows > @as(c_int, 20)) {
         m.max_rows = 20;
     }
+    if (m.daemon_mode) {
+        // A live service already owns the socket; don't start a second one.
+        if (acwm_launch_service_request('p')) return EXIT_SUCCESS;
+    } else if (acwm_launch_service_request('t')) {
+        // Hand the request to the resident systemd/daemon instance.
+        return EXIT_SUCCESS;
+    }
     var sa: struct_sigaction = struct_sigaction{
         .__sigaction_handler = union_unnamed_31{
             .sa_handler = acwm_launch_signal,
@@ -3374,58 +3599,65 @@ pub fn client_main(arg_argc: c_int, arg_argv: [*c][*c]u8) c_int {
     }
     acwm_launch_sort_entries();
     acwm_launch_refilter();
-    {
-        var output: [*c]struct_acwm_launch_output = undefined;
-        _ = &output;
-        {
-            output = @ptrCast(@alignCast(@as([*c]u8, @ptrCast(@alignCast((&m.outputs).*.next))) - @intFromPtr(&@as(*allowzero @TypeOf(output.*), @ptrFromInt(0)).link)));
-            while ((&output.*.link) != (&m.outputs)) : (output = @ptrCast(@alignCast(@as([*c]u8, @ptrCast(@alignCast(output.*.link.next))) - @intFromPtr(&@as(*allowzero @TypeOf(output.*), @ptrFromInt(0)).link)))) {
-                if (((m.output_name != null) and (output.*.name != null)) and (strcmp(output.*.name, m.output_name) == @as(c_int, 0))) {
-                    m.output = output.*.wl_output;
-                    if (output.*.scale > @as(c_int, 0)) {
-                        m.scale = output.*.scale;
-                    }
-                    break;
-                }
-            }
+    acwm_launch_pick_output();
+    if (m.daemon_mode) {
+        if (!acwm_launch_service_listen()) {
+            _ = fprintf(stderr, "acwm-launch: failed to listen on the activation socket\n");
+            acwm_launch_destroy();
+            return EXIT_FAILURE;
         }
-        if (!(m.output != null)) {
-            {
-                output = @ptrCast(@alignCast(@as([*c]u8, @ptrCast(@alignCast((&m.outputs).*.next))) - @intFromPtr(&@as(*allowzero @TypeOf(output.*), @ptrFromInt(0)).link)));
-                while ((&output.*.link) != (&m.outputs)) : (output = @ptrCast(@alignCast(@as([*c]u8, @ptrCast(@alignCast(output.*.link.next))) - @intFromPtr(&@as(*allowzero @TypeOf(output.*), @ptrFromInt(0)).link)))) {
-                    m.output = output.*.wl_output;
-                    break;
-                }
-            }
-            {
-                output = @ptrCast(@alignCast(@as([*c]u8, @ptrCast(@alignCast((&m.outputs).*.next))) - @intFromPtr(&@as(*allowzero @TypeOf(output.*), @ptrFromInt(0)).link)));
-                while ((&output.*.link) != (&m.outputs)) : (output = @ptrCast(@alignCast(@as([*c]u8, @ptrCast(@alignCast(output.*.link.next))) - @intFromPtr(&@as(*allowzero @TypeOf(output.*), @ptrFromInt(0)).link)))) {
-                    if (output.*.scale > m.scale) {
-                        m.scale = output.*.scale;
-                    }
-                }
-            }
-        }
+    } else {
+        m.visible = true;
+        acwm_launch_setup_surface();
     }
-    acwm_launch_setup_surface();
     while (m.running) {
         if (wl_display_dispatch_pending(m.display) < @as(c_int, 0)) break;
         if ((wl_display_flush(m.display) < @as(c_int, 0)) and (__errno_location().* != EAGAIN)) break;
-        var pfd: struct_pollfd = struct_pollfd{
+        var pfds: [2]struct_pollfd = undefined;
+        _ = &pfds;
+        pfds[0] = struct_pollfd{
             .fd = wl_display_get_fd(m.display),
             .events = POLLIN,
             .revents = 0,
         };
-        _ = &pfd;
-        var ret: c_int = poll(&pfd, 1, 30000);
+        var nfds: c_.nfds_t = 1;
+        if (m.listen_fd >= 0) {
+            pfds[1] = struct_pollfd{
+                .fd = m.listen_fd,
+                .events = POLLIN,
+                .revents = 0,
+            };
+            nfds = 2;
+        }
+        var ret: c_int = poll(&pfds, nfds, 30000);
         _ = &ret;
         if (ret == @as(c_int, 0)) {} else if (ret < @as(c_int, 0)) {
             if (__errno_location().* == EINTR) continue;
             break;
         }
-        if ((@as(c_int, pfd.revents) & POLLIN) != 0) {
+        if ((@as(c_int, pfds[0].revents) & (POLLIN | POLLERR | POLLHUP)) != 0) {
             if (wl_display_dispatch(m.display) < @as(c_int, 0)) break;
         }
+        if (nfds > 1 and (@as(c_int, pfds[1].revents) & POLLIN) != 0) {
+            var peer: struct_sockaddr_un = undefined;
+            var peer_len: c_.socklen_t = @sizeOf(struct_sockaddr_un);
+            const cfd = accept(m.listen_fd, .{ .__sockaddr__ = @ptrCast(&peer) }, &peer_len);
+            if (cfd >= @as(c_int, 0)) {
+                var cmd: [8]u8 = undefined;
+                const n = recv(cfd, @ptrCast(&cmd), cmd.len, 0);
+                _ = close(cfd);
+                if (n > 0) {
+                    if (cmd[0] == 's') {
+                        acwm_launch_show_surface();
+                    } else if (cmd[0] == 'h') {
+                        if (m.visible) acwm_launch_hide_surface();
+                    } else if (cmd[0] == 't') {
+                        if (m.visible) acwm_launch_hide_surface() else acwm_launch_show_surface();
+                    }
+                }
+            }
+        }
+        if (!m.running) break;
     }
     acwm_launch_destroy();
     return EXIT_SUCCESS;
@@ -3548,9 +3780,7 @@ fn acwm_launch_load_desktop_file(path: [*c]const u8) callconv(.c) void {
         (t_onlyshow and !t_onlyshow_ok) or (t_notshow and t_notshow_hit)) return;
 
     if (t_tryexec != null and t_tryexec[0] != 0) {
-        if (c_.strchr(t_tryexec, '/') != null) {
-            if (!acwm_launch_path_is_file(t_tryexec)) return;
-        } else if (c_.access(t_tryexec, c_.X_OK) != 0) return;
+        if (!acwm_launch_try_exec_ok(t_tryexec)) return;
     }
 
     if (acwm_launch_entry_dup(m.entries, m.entries_len, t_exec, t_name)) return;

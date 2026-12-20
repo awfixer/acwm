@@ -87,6 +87,7 @@ cp -a "%{_builddir}/acwm-stage/etc/." "%{buildroot}%{_sysconfdir}/"
 %{_datadir}/xdg-desktop-portal/portals/acwm.portal
 %{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.acwm.service
 %{_prefix}/lib/systemd/user/acwm-portal.service
+%{_prefix}/lib/systemd/user/acwm-launch.service
 %{_prefix}/lib/systemd/user/dbus-org.freedesktop.impl.portal.desktop.acwm.service
 %{_prefix}/lib/systemd/user/acwm-session.target
 %dir %{_sysconfdir}/acwm

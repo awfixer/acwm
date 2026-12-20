@@ -269,6 +269,23 @@ in
           Before = lib.optional cfg.systemd.xdgAutostart "xdg-desktop-autostart.target";
         };
       };
+      systemd.user.services.acwm-launch = lib.mkIf cfg.systemd.enable {
+        Unit = {
+          Description = "acwm application launcher";
+          Documentation = [ "man:acwm-launch(1)" ];
+          PartOf = [ "graphical-session.target" ];
+          After = [ "graphical-session.target" ];
+          Requisite = [ "graphical-session.target" ];
+        };
+        Service = {
+          Type = "simple";
+          ExecStart = "${cfg.package}/bin/acwm-launch --daemon";
+          Restart = "on-failure";
+          RestartSec = 2;
+          StandardError = "journal";
+        };
+        Install.WantedBy = [ "graphical-session.target" ];
+      };
     }
   );
 }

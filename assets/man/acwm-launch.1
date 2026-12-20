@@ -37,13 +37,27 @@ Maximum visible rows, default \fI8\fR.
 \fB\-o\fR, \fB\-\-output\fR \fI<name>\fR
 Show on the named output instead of the first one.
 .TP
+\fB\-d\fR, \fB\-\-daemon\fR, \fB\-\-service\fR
+Run as a resident service: connect once, preload the application index,
+listen on \fI$XDG_RUNTIME_DIR/acwm-launch.sock\fR, and show or hide the
+overlay on activation requests. The systemd user unit starts this mode at
+session start so opening the launcher does not rescan desktop files.
+.TP
 \fB\-h\fR, \fB\-\-help\fR
 Show help.
 .SH ENVIRONMENT
 .TP
-\fBMLAUNCH_FONT\fR, \fBMLAUNCH_WIDTH\fR, \fBMLAUNCH_MAX_ROWS\fR,
-\fBMLAUNCH_ICON_THEME\fR, \fBMLAUNCH_APPIMAGE_DIRS\fR, \fBMLAUNCH_OUTPUT\fR
+\fBACWM_LAUNCH_SOCKET\fR
+Override the daemon activation socket path.
+.TP
+\fBACWM_LAUNCH_FONT\fR, \fBACWM_LAUNCH_WIDTH\fR, \fBACWM_LAUNCH_MAX_ROWS\fR,
+\fBACWM_LAUNCH_ICON_THEME\fR, \fBACWM_LAUNCH_APPIMAGE_DIRS\fR, \fBACWM_LAUNCH_OUTPUT\fR
 The same knobs as the flags above (flags win).
+.PP
+When a resident \fIacwm-launch.service\fR is running, invoking
+\fBacwm-launch\fR without \fB\-\-daemon\fR forwards a toggle request to it
+and exits immediately. Without a running service, the invocation keeps the
+one-shot behaviour.
 .SH KEYS
 .IP \(bu
 Type to filter; \fBUp\fR/\fBDown\fR or \fBTab\fR to change selection
@@ -57,3 +71,5 @@ Type to filter; \fBUp\fR/\fBDown\fR or \fBTab\fR to change selection
 The mouse selects, launches and scrolls.
 .SH SEE ALSO
 \fBacwm\fR(1), \fBacwm-msg\fR(1), \fBacwm-nag\fR(1)
+.PP
+\fBsystemd\-user\fR(1)

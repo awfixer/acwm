@@ -1874,6 +1874,12 @@ pub fn build(b: *std.Build) void {
     b.installFile("assets/config.conf", "etc/acwm/config.conf");
     b.installFile("assets/config.toml", "etc/acwm/config.toml");
     b.installFile("assets/acwm-session.target", "lib/systemd/user/acwm-session.target");
+    {
+        const launch_unit_in = root_dir.readFileAlloc(io, "assets/acwm-launch.service", b.allocator, Io.Limit.limited(1 << 16)) catch std.process.fatal("acwm build: failed to read assets/acwm-launch.service", .{});
+        const launch_unit_out = std.mem.replaceOwned(u8, b.allocator, launch_unit_in, "@bindir@/", "") catch @panic("acwm build: out of memory templating the launcher unit");
+        const launch_unit_gen = b.addWriteFiles().add("lib/systemd/user/acwm-launch.service", launch_unit_out);
+        b.getInstallStep().dependOn(&b.addInstallFile(launch_unit_gen, "lib/systemd/user/acwm-launch.service").step);
+    }
 
     // ------------------------------------------------------------------
     // test step — runs the Zig unit tests (stub-backed)
