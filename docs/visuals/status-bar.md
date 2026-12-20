@@ -14,8 +14,10 @@ bar_enable=1
 ```
 
 Works out of the box: the missing-tray build (`-Dtray=disabled`) keeps the bar
-without tray icons. Battery is polled from `/sys/class/power_supply`; the clock
-wakes once per minute unless the format contains `%S`.
+without tray icons. Battery is polled from `/sys/class/power_supply`; charging
+batteries show a `⚡` marker (plugged-in batteries that are `Full` or
+`Not charging` do not), and the clock wakes once per minute unless the format
+contains `%S`.
 
 ## Options
 

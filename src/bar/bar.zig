@@ -284,35 +284,72 @@ fn barReadFile(path: [*c]const u8, buf: [*c]u8, len: usize) bool {
     return true;
 }
 
+const BatteryState = struct {
+    total_capacity: i32 = 0,
+    battery_count: i32 = 0,
+    external_power: bool = false,
+    status_known: bool = false,
+    charging: bool = false,
+
+    fn addStatus(self: *BatteryState, raw: []const u8) void {
+        const status = std.mem.trim(u8, raw, " \t\r\n");
+        if (std.mem.eql(u8, status, "Charging")) {
+            self.status_known = true;
+            self.charging = true;
+        } else if (std.mem.eql(u8, status, "Discharging") or
+            std.mem.eql(u8, status, "Full") or
+            std.mem.eql(u8, status, "Not charging"))
+        {
+            self.status_known = true;
+        }
+    }
+
+    fn isCharging(self: BatteryState) bool {
+        // Trust BAT*/status when the kernel exposes it; fall back to an
+        // online supply only for drivers that report no usable status.
+        return if (self.status_known) self.charging else self.external_power;
+    }
+};
+
+fn barBatteryFormat(state: BatteryState, out: [*c]u8, len: usize) void {
+    if (state.battery_count > 0) {
+        const pct = @divTrunc(state.total_capacity, state.battery_count);
+        if (state.isCharging())
+            _ = c.snprintf(out, len, "%d%% ⚡", pct)
+        else
+            _ = c.snprintf(out, len, "%d%%", pct);
+    } else if (state.external_power) {
+        _ = c.snprintf(out, len, "AC");
+    } else if (len > 0) {
+        out[0] = 0;
+    }
+}
+
 fn barBatteryRefresh(relayout: bool) void {
     const dir = c.opendir("/sys/class/power_supply");
     if (dir != null) {
-        var total: i32 = 0;
-        var count: i32 = 0;
-        var count_ac: i32 = 0;
+        var state = BatteryState{};
         var path: [320]u8 = undefined;
         var buf: [64]u8 = undefined;
         while (c.readdir(dir)) |ent| {
             if (c.strncmp(&ent.*.d_name, "BAT", 3) == 0) {
                 _ = c.snprintf(&path, path.len, "/sys/class/power_supply/%s/capacity", &ent.*.d_name);
                 if (barReadFile(&path, &buf, buf.len)) {
-                    total += c.atoi(&buf);
-                    count += 1;
+                    state.total_capacity += c.atoi(&buf);
+                    state.battery_count += 1;
                 }
-            } else if (c.strncmp(&ent.*.d_name, "AC", 2) == 0) {
+                _ = c.snprintf(&path, path.len, "/sys/class/power_supply/%s/status", &ent.*.d_name);
+                if (barReadFile(&path, &buf, buf.len))
+                    state.addStatus(std.mem.sliceTo(&buf, 0));
+            } else {
                 _ = c.snprintf(&path, path.len, "/sys/class/power_supply/%s/online", &ent.*.d_name);
                 if (barReadFile(&path, &buf, buf.len) and c.atoi(&buf) == 1)
-                    count_ac += 1;
+                    state.external_power = true;
             }
         }
         _ = c.closedir(dir);
         var text: [64]u8 = std.mem.zeroes([64]u8);
-        if (count > 0 and count_ac > 0)
-            _ = c.snprintf(&text, text.len, "+%d%%", if (count != 0) @divTrunc(total, count) else 0)
-        else if (count > 0)
-            _ = c.snprintf(&text, text.len, "%d%%", if (count != 0) @divTrunc(total, count) else 0)
-        else if (count_ac > 0)
-            _ = c.snprintf(&text, text.len, "AC");
+        barBatteryFormat(state, &text, text.len);
         if (c.strcmp(&text, &bar_battery_text) != 0)
             _ = c.snprintf(&bar_battery_text, bar_battery_text.len, "%s", &text);
     }
@@ -659,6 +696,45 @@ fn mkMonitor(m: *Monitor) void {
     m.m = .{ .x = 100, .y = 50, .width = 1000, .height = 800 };
     m.w = m.m;
     m.tagset[0] = 1;
+}
+
+fn barTestBatteryText(state: BatteryState, buf: *[64]u8) []const u8 {
+    barBatteryFormat(state, buf, buf.len);
+    return std.mem.sliceTo(buf, 0);
+}
+
+test "battery charging marker appears only while charging" {
+    var buf: [64]u8 = undefined;
+    var state = BatteryState{ .total_capacity = 80, .battery_count = 1 };
+    try testing.expectEqualStrings("80%", barTestBatteryText(state, &buf));
+
+    state.external_power = true;
+    state.addStatus("Not charging");
+    try testing.expectEqualStrings("80%", barTestBatteryText(state, &buf));
+
+    state = .{ .total_capacity = 80, .battery_count = 1, .external_power = true };
+    state.addStatus("Full");
+    try testing.expectEqualStrings("80%", barTestBatteryText(state, &buf));
+
+    state = .{ .total_capacity = 80, .battery_count = 1, .external_power = true };
+    state.addStatus("Charging\n");
+    try testing.expectEqualStrings("80% ⚡", barTestBatteryText(state, &buf));
+}
+
+test "battery averages cells and falls back to supply online state" {
+    var buf: [64]u8 = undefined;
+    var state = BatteryState{ .total_capacity = 150, .battery_count = 2, .external_power = true };
+    try testing.expectEqualStrings("75% ⚡", barTestBatteryText(state, &buf));
+
+    state = .{ .total_capacity = 150, .battery_count = 2, .external_power = true };
+    state.addStatus("Unknown");
+    try testing.expectEqualStrings("75% ⚡", barTestBatteryText(state, &buf));
+
+    state = .{ .external_power = true };
+    try testing.expectEqualStrings("AC", barTestBatteryText(state, &buf));
+
+    state = .{};
+    try testing.expectEqualStrings("", barTestBatteryText(state, &buf));
 }
 
 test "strip height follows bar enable" {
