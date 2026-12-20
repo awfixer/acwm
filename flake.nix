@@ -5,7 +5,7 @@
     # Pinned oo7 (Secret Service provider) for the session integration.
     # Must stay in lockstep with nixpkgs `oo7-pam` (see nix/oo7.nix).
     oo7 = {
-      url = "github:linux-credentials/oo7/0.6.0";
+      url = "github:linux-credentials/oo7/0.7.3";
       flake = false;
     };
   };

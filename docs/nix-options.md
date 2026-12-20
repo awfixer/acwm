@@ -213,9 +213,9 @@ self.packages.${pkgs.stdenv.hostPlatform.system}.oo7
 
 
 
-PAM services that unlock the user’s keyring at login via the
-built-in ` security.pam.services.<name>.oo7 ` wiring (which places
-` pam_oo7 ` after password entry in the auth stack)\.
+PAM services that unlock the user’s keyring at login (and update
+its password on password changes) via the built-in
+` security.pam.services.<name>.oo7 ` wiring\.
 
 
 
@@ -230,6 +230,7 @@ list of string
 [
   "sddm"
   "login"
+  "passwd"
 ]
 ```
 

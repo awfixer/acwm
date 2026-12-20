@@ -1034,3 +1034,5 @@ export fn stub_execl(path: [*c]const u8, arg0: [*c]const u8) callconv(.c) c_int 
     stub_execl_calls += 1;
     return 0;
 }
+
+pub export fn clipboard_cleanup() void {}

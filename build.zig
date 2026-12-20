@@ -1069,6 +1069,17 @@ pub fn build(b: *std.Build) void {
     const mi_obj = b.addObject(.{ .name = "acwm-manage-misc", .root_module = mi_mod });
     compositor.root_module.addObject(mi_obj);
 
+    // Built-in clipboard/primary-selection persistence.
+    const clip_mod = b.createModule(.{
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .root_source_file = b.path("src/manage/clipboard.zig"),
+    });
+    clip_mod.addImport("cc", compat_mod);
+    const clip_obj = b.addObject(.{ .name = "acwm-manage-clipboard", .root_module = clip_mod });
+    compositor.root_module.addObject(clip_obj);
+
     // Zig twin of the layer animations (slice 51).
     const al_mod = b.createModule(.{
         .target = target,
@@ -2703,6 +2714,25 @@ pub fn build(b: *std.Build) void {
         }
         const unit_tests = b.addTest(.{ .root_module = test_mod });
         addZigStub(b, target, optimize, compat_mod, c_mod, unit_tests, "misc_stub");
+        applyPkgConfig(b, unit_tests, &.{"wayland-server"});
+        const run_tests = b.addRunArtifact(unit_tests);
+        test_step.dependOn(&run_tests.step);
+    }
+    {
+        // clipboard persistence: data-source/event-loop stubs.
+        const test_mod = b.createModule(.{
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .root_source_file = b.path("src/manage/clipboard.zig"),
+        });
+        test_mod.addImport("cc", compat_mod);
+        test_mod.addIncludePath(b.path("."));
+        for (pkgIncludes(b, &.{ "wlroots-0.20", "scenefx-0.5", "xkbcommon", "pangocairo", "cairo", "wayland-server", "pixman-1", "libinput", "libcjson" })) |dir| {
+            test_mod.addIncludePath(.{ .cwd_relative = dir });
+        }
+        const unit_tests = b.addTest(.{ .root_module = test_mod });
+        addZigStub(b, target, optimize, compat_mod, c_mod, unit_tests, "clipboard_stub");
         applyPkgConfig(b, unit_tests, &.{"wayland-server"});
         const run_tests = b.addRunArtifact(unit_tests);
         test_step.dependOn(&run_tests.step);

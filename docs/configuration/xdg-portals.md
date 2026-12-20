@@ -73,7 +73,10 @@ for the order.
 
 ## Clipboard
 
-Clipboard history is not shipped. `acwm-clip` will store it on the
+The compositor persists the current clipboard and primary selection
+in-process: offered MIME payloads are captured into compositor memory and
+served from an owned source after the copying client closes. Clipboard
+history and recall are not shipped yet; `acwm-clip` will store them on the
 data-control protocols the compositor already exports. `cliphist` is not
 the session's clipboard manager.
 
@@ -89,5 +92,5 @@ set.
 org.freedesktop.impl.portal.Secret=oo7
 ```
 
-The `gnome-keyring` token still present in the shipped conf is leftover.
-oo7 is the supported provider.
+The shipped conf routes `Secret` to oo7. `gnome-keyring` is not the
+supported provider.

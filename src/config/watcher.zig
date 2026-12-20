@@ -292,10 +292,13 @@ fn onInotifyEvent(fd: c_int, mask: u32, data: ?*anyopaque) callconv(.c) c_int {
             if ((event.mask & (c.IN_IGNORED | c.IN_DELETE_SELF)) != 0) {
                 // The kernel killed the watch (directory deleted or
                 // replaced). Drop the stale tracker entry, re-establish
-                // every watch, and run a stat pass so a recreated
-                // directory is picked up without a manual reload.
+                // any missing watches, and run a stat pass so a recreated
+                // directory is picked up without a manual reload. Do not
+                // call backendSync here: it removes watches, and
+                // inotify_rm_watch queues another IN_IGNORED, which used
+                // to keep this read loop spinning forever.
                 removeDirWatch(@intCast(event.wd));
-                backendSync();
+                backendEnsureWatches();
                 scheduleCheck();
             } else if (eventMatches(event)) {
                 pending = true;
@@ -335,11 +338,10 @@ fn backendDestroy() void {
     }
 }
 
-fn backendSync() void {
+fn backendEnsureWatches() void {
     if (inotify_fd < 0)
         return;
 
-    clearDirWatches();
     var i: usize = 0;
     while (i < @as(usize, @intCast(watched_files_count))) : (i += 1) {
         const dir = pathDirname(watched_files.?[i].path.?);
@@ -347,6 +349,46 @@ fn backendSync() void {
             addDirWatch(dir.?);
             free(@ptrCast(dir));
         }
+    }
+}
+
+fn dirHasTrackedFiles(dir: [*:0]const u8) bool {
+    var i: usize = 0;
+    while (i < @as(usize, @intCast(watched_files_count))) : (i += 1) {
+        const parent = pathDirname(watched_files.?[i].path.?);
+        if (parent != null) {
+            const eq = strcmp(parent.?, dir) == 0;
+            free(@ptrCast(parent));
+            if (eq)
+                return true;
+        }
+    }
+    return false;
+}
+
+fn backendSync() void {
+    if (inotify_fd < 0)
+        return;
+
+    backendEnsureWatches();
+
+    // Drop watches that no longer back a tracked file. Removing a watch
+    // queues IN_IGNORED on the inotify fd; the event handler must only
+    // ensure missing watches are added, never remove live watches itself,
+    // or the kernel will keep queueing IN_IGNORED while we read in a loop.
+    var i: usize = @intCast(dir_watches_count);
+    while (i > 0) {
+        i -= 1;
+        const dir = dir_watches.?[i].dir.?;
+        if (dirHasTrackedFiles(dir))
+            continue;
+
+        _ = inotify_rm_watch(inotify_fd, dir_watches.?[i].wd);
+        free(@ptrCast(dir_watches.?[i].dir));
+        const last = @as(usize, @intCast(dir_watches_count)) - 1;
+        if (i != last)
+            dir_watches.?[i] = dir_watches.?[last];
+        dir_watches_count -= 1;
     }
 }
 
@@ -548,6 +590,45 @@ test "watcher init, update, debounce callback and destroy" {
     free(@ptrCast(stub_paths[0]));
     stub_paths[0] = null;
     stub_paths_count = 0;
+}
+
+test "stale IN_IGNORED does not requeue live watches forever" {
+    resetWrapper();
+    c.config.auto_reload_config = 1;
+
+    writeTemp("/tmp/acwm-watch-stale.conf", "one");
+    defer _ = unlink("/tmp/acwm-watch-stale.conf");
+    stub_paths[0] = strdup("/tmp/acwm-watch-stale.conf");
+    stub_paths_count = 1;
+    defer {
+        config_watcher_destroy();
+        free(@ptrCast(stub_paths[0]));
+        stub_paths[0] = null;
+        stub_paths_count = 0;
+    }
+
+    config_watcher_init(@ptrFromInt(@alignOf(usize)));
+    try testing.expectEqual(@as(c_int, 1), dir_watches_count);
+
+    // Reproduce a watcher churn: remove the current watch (the kernel
+    // queues IN_IGNORED for it) and immediately install a replacement.
+    // Handling the stale event must leave the replacement watch alone;
+    // removing it would queue another IN_IGNORED and spin forever.
+    const old_wd = dir_watches.?[0].wd;
+    _ = inotify_rm_watch(inotify_fd, old_wd);
+    removeDirWatch(old_wd);
+    addDirWatch("/tmp");
+    try testing.expectEqual(@as(c_int, 1), dir_watches_count);
+    const fresh_wd = dir_watches.?[0].wd;
+    try testing.expect(fresh_wd != old_wd);
+
+    _ = onInotifyEvent(inotify_fd, 0, null);
+    try testing.expectEqual(@as(c_int, 1), dir_watches_count);
+    try testing.expectEqual(fresh_wd, dir_watches.?[0].wd);
+
+    // The fd is drained now; a second call must be a no-op as well.
+    _ = onInotifyEvent(inotify_fd, 0, null);
+    try testing.expectEqual(fresh_wd, dir_watches.?[0].wd);
 }
 
 /// Resets module state so a test can initialise the watcher from scratch.

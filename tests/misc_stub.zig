@@ -1079,3 +1079,6 @@ pub export fn wl_client_add_destroy_listener(arg_client: ?*struct_wl_client, arg
     _ = &client;
     stub_added_destroy_listener = listener;
 }
+
+pub export fn clipboard_clear_selection() void {}
+pub export fn clipboard_clear_primary() void {}

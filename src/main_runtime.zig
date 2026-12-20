@@ -28,6 +28,7 @@ extern fn bar_cleanup() callconv(.c) void;
 extern fn ipc_cleanup() callconv(.c) void;
 extern fn config_watcher_destroy() callconv(.c) void;
 extern fn config_error_nag_destroy() callconv(.c) void;
+extern fn clipboard_cleanup() callconv(.c) void;
 extern fn keyboard_group_destroy(listener: [*c]c.struct_wl_listener, data: ?*anyopaque) callconv(.c) void;
 extern fn acwm_im_relay_finish(relay: [*c]c.struct_acwm_input_method_relay) callconv(.c) void;
 extern fn acwm_text_global_finish() callconv(.c) void;
@@ -141,6 +142,7 @@ fn removeAll() void {
 
 export fn cleanup_listeners() callconv(.c) void {
     removeAll();
+    clipboard_cleanup();
 }
 
 export fn cleanup() callconv(.c) void {

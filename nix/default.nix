@@ -41,7 +41,8 @@ stdenv.mkDerivation {
         base = baseNameOf (toString path);
       in
       (lib.cleanSourceFilter path type) && base != "build" && base != "result"
-      && base != "zig-out" && base != ".zig-cache";
+      && base != "zig-out" && base != ".zig-cache"
+      && base != "zig-pkg" && base != ".zig-pkg" && base != ".direnv";
     name = "source";
   };
 

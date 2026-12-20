@@ -18,6 +18,8 @@ extern fn client_surface(cl: [*c]Client) callconv(.c) [*c]c.struct_wlr_surface;
 extern fn client_notify_enter(s: [*c]c.struct_wlr_surface, kb: [*c]c.struct_wlr_keyboard) callconv(.c) void;
 extern fn toplevel_from_wlr_surface(s: [*c]c.struct_wlr_surface, pc: [*c][*c]Client, pl: [*c][*c]LayerSurface) callconv(.c) i32;
 extern fn reset_exclusive_layers_focus(m: [*c]Monitor) callconv(.c) void;
+extern fn clipboard_clear_selection() callconv(.c) void;
+extern fn clipboard_clear_primary() callconv(.c) void;
 extern fn pointer_process_motion(time: u32, device: [*c]c.struct_wlr_input_device, dx: f64, dy: f64, dx_unaccel: f64, dy_unaccel: f64) callconv(.c) void;
 extern fn arrange(m: [*c]Monitor, want_animation: bool, from_view: bool) callconv(.c) void;
 extern fn bar_update_lock() callconv(.c) void;
@@ -748,6 +750,8 @@ export fn handle_request_set_primary_selection(listener: [*c]c.struct_wl_listene
     const event = @as(*c.struct_wlr_seat_request_set_primary_selection_event, @ptrCast(@alignCast(data.?)));
     if (c.config.disable_middle_paste != 0)
         return;
+    if (event.source == null)
+        clipboard_clear_primary();
     c.wlr_seat_set_primary_selection(c.server.seat, event.source, event.serial);
 }
 
@@ -755,6 +759,7 @@ export fn apply_primary_selection() callconv(.c) void {
     if (c.config.disable_middle_paste == 0 or c.server.seat == null)
         return;
     const seat = c.server.seat;
+    clipboard_clear_primary();
     if (seat.*.primary_selection_source != null)
         c.wlr_seat_set_primary_selection(seat, null, c.wl_display_next_serial(c.server.display));
 }
@@ -804,6 +809,8 @@ export fn acwm_global_filter(client: ?*const c.struct_wl_client, global: ?*const
 export fn handle_request_set_selection(listener: [*c]c.struct_wl_listener, data: ?*anyopaque) callconv(.c) void {
     _ = listener;
     const event = @as(*c.struct_wlr_seat_request_set_selection_event, @ptrCast(@alignCast(data.?)));
+    if (event.source == null)
+        clipboard_clear_selection();
     c.wlr_seat_set_selection(c.server.seat, event.source, event.serial);
 }
 

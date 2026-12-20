@@ -17,6 +17,7 @@ extern fn xdg_activation_init() callconv(.c) void;
 extern fn xdg_output_init() callconv(.c) void;
 extern fn workspaces_init() callconv(.c) void;
 extern fn config_error_nag_init() callconv(.c) void;
+extern fn clipboard_init() callconv(.c) void;
 extern fn handle_cursor_swipe_begin(listener: [*c]c.struct_wl_listener, data: ?*anyopaque) callconv(.c) void;
 extern fn handle_cursor_swipe_update(listener: [*c]c.struct_wl_listener, data: ?*anyopaque) callconv(.c) void;
 extern fn handle_cursor_swipe_end(listener: [*c]c.struct_wl_listener, data: ?*anyopaque) callconv(.c) void;
@@ -252,6 +253,7 @@ export fn setup() callconv(.c) void {
     add(&c.server.seat.*.events.request_set_primary_selection, &c.server.request_set_psel_listener);
     add(&c.server.seat.*.events.request_start_drag, &c.server.request_start_drag_listener);
     add(&c.server.seat.*.events.start_drag, &c.server.start_drag_listener);
+    clipboard_init();
     c.server.keyboard_group = keyboard_group_create();
     c.server.last_active_keyboard = c.server.keyboard_group.*.keyboard;
     c.wl_list_init(&c.server.keyboard_group.*.destroy.link);

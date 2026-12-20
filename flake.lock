@@ -52,16 +52,16 @@
     "oo7": {
       "flake": false,
       "locked": {
-        "lastModified": 1771691217,
-        "narHash": "sha256-FPt37KEap7z1ant+6VHqqFBRwwE4YV3yQrc0V/kd+Mo=",
+        "lastModified": 1795269859,
+        "narHash": "sha256-9ObDRx/+/meVvPsh6ycizKB9Nf5AqFLd9qucJ0Na5GQ=",
         "owner": "linux-credentials",
         "repo": "oo7",
-        "rev": "9070389f33bec2e47048384e2fdbd7aab64e0df7",
+        "rev": "5cbd7a60afd8bd73063b98e553d908205cdc14a2",
         "type": "github"
       },
       "original": {
         "owner": "linux-credentials",
-        "ref": "0.6.0",
+        "ref": "0.7.3",
         "repo": "oo7",
         "type": "github"
       }

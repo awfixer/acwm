@@ -41,11 +41,12 @@ in
           default = [
             "sddm"
             "login"
+            "passwd"
           ];
           description = ''
-            PAM services that unlock the user's keyring at login via the
-            built-in `security.pam.services.<name>.oo7` wiring (which places
-            `pam_oo7` after password entry in the auth stack).
+            PAM services that unlock the user's keyring at login (and update
+            its password on password changes) via the built-in
+            `security.pam.services.<name>.oo7` wiring.
           '';
         };
       };
@@ -75,8 +76,31 @@ in
 
     # Register oo7's systemd user units (daemon + secret portal) with the
     # user manager so dbus SystemdService activation resolves. The daemon
-    # unit stays dormant until dbus activation requests it.
+    # starts with the session so PAM's login helper can hand it the login
+    # secret (and trigger one-time v0 keyring migration) at login.
     systemd.packages = lib.optional cfg.oo7.enable cfg.oo7.package;
+
+    systemd.user.services = lib.mkIf cfg.oo7.enable {
+      oo7-daemon.wantedBy = [ "default.target" ];
+    };
+
+    # oo7-daemon needs CAP_IPC_LOCK to lock secret memory; the unit shipped by
+    # cfg.oo7.package executes /run/wrappers/bin/oo7-daemon.
+    security.wrappers = lib.mkIf cfg.oo7.enable {
+      oo7-daemon = {
+        owner = "root";
+        group = "root";
+        capabilities = "cap_ipc_lock=ep";
+        source = "${cfg.oo7.package}/bin/oo7-daemon";
+      };
+    };
+
+    assertions = [
+      {
+        assertion = !cfg.oo7.enable || (cfg.oo7.package.version or null) == pkgs.oo7-pam.version;
+        message = "programs.acwm.oo7.package must match nixpkgs oo7-pam (${pkgs.oo7-pam.version}) so the PAM and daemon login protocols agree.";
+      }
+    ];
 
     xdg.portal = {
       enable = lib.mkDefault true;

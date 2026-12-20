@@ -34,6 +34,9 @@ State legend: `[x]` done · `[ ]` not started
 - Wallpaper, dock, freedesktop notifications, clipboard history, a
   volume/brightness OSD, and a polkit authentication agent are absent.
   polkitd is started by the NixOS module. Nothing draws the password prompt.
+- The compositor persists the current clipboard and primary selection
+  in-process so copies survive closing the source client. History/recall
+  remains `acwm-clip` work.
 - The compositor already exports `wlr-data-control` and `ext-data-control`.
 - Tests are 742 stubbed unit tests. CI builds the compositor and runs
   those tests, and it boots the packaged binary on the headless backend

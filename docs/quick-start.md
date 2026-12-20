@@ -63,6 +63,7 @@ acwm's supported session uses its own companion tools and built-in shell:
 | Application Launcher | `acwm-launch` |
 | Terminal Emulator | Your choice; the default config uses `foot` |
 | Status Bar | Built-in in-process bar (`bar_enable=1`); external bars are not part of the supported session |
+| Clipboard | Built-in in-process clipboard and primary-selection persistence (the latest copy survives closing the source app) |
 | Desktop Portal | `xdg-desktop-portal` (frontend) and in-tree `acwm-portal` |
 | IPC | `acwm-msg` |
 
@@ -70,7 +71,7 @@ Other session services (notifications, clipboard history, lock screen, dock,
 wallpaper, polkit agent, screen sharing and the file chooser) are still on
 the roadmap and are not shipped yet. See [XDG portals](/docs/configuration/xdg-portals)
 and [ROADMAP.md](ROADMAP.md). External bar, launcher, portal, lock, notification
-and clipboard implementations are not the supported setup.
+and clipboard-history implementations are not the supported setup.
 
 ## Example Configuration
 
