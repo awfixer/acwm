@@ -3448,14 +3448,18 @@ fn acwm_launch_load_desktop_file(path: [*c]const u8) callconv(.c) void {
     defer c_.free(@ptrCast(line));
 
     var in_entry = false;
-    var t_type: ?[*c]u8 = null;
-    var t_name: ?[*c]u8 = null;
-    var t_comment: ?[*c]u8 = null;
-    var t_generic: ?[*c]u8 = null;
-    var t_icon: ?[*c]u8 = null;
-    var t_exec: ?[*c]u8 = null;
-    var t_tryexec: ?[*c]u8 = null;
-    var t_wmclass: ?[*c]u8 = null;
+    // Use C pointers (which are inherently nullable), not Zig optional
+    // pointers: an optional's null payload is undefined and casting it to
+    // free() passes garbage to free(). Keeping these as [*c]u8 makes
+    // free(NULL) work exactly like the C original.
+    var t_type: [*c]u8 = null;
+    var t_name: [*c]u8 = null;
+    var t_comment: [*c]u8 = null;
+    var t_generic: [*c]u8 = null;
+    var t_icon: [*c]u8 = null;
+    var t_exec: [*c]u8 = null;
+    var t_tryexec: [*c]u8 = null;
+    var t_wmclass: [*c]u8 = null;
     defer c_.free(@ptrCast(t_type));
     defer c_.free(@ptrCast(t_name));
     defer c_.free(@ptrCast(t_comment));
@@ -3488,15 +3492,15 @@ fn acwm_launch_load_desktop_file(path: [*c]const u8) callconv(.c) void {
 
         const eq = c_.strchr(text, '=');
         const sep = c_.strchr(text, ':');
-        var val: ?[*c]u8 = null;
+        var val: [*c]u8 = null;
         var key_len: usize = 0;
         if (eq != null and (sep == null or @intFromPtr(eq) < @intFromPtr(sep))) {
-            val = eq.? + 1;
-            key_len = @intFromPtr(eq.?) - @intFromPtr(text);
+            val = eq + 1;
+            key_len = @intFromPtr(eq) - @intFromPtr(text);
         } else if (sep != null) {
-            val = sep.? + 1;
-            if (val.?[0] == ':') val = val.? + 1;
-            key_len = @intFromPtr(sep.?) - @intFromPtr(text);
+            val = sep + 1;
+            if (val[0] == ':') val = val + 1;
+            key_len = @intFromPtr(sep) - @intFromPtr(text);
         } else continue;
         if (val == null) continue;
         const key = c_.strndup(text, key_len) orelse continue;
@@ -3504,72 +3508,72 @@ fn acwm_launch_load_desktop_file(path: [*c]const u8) callconv(.c) void {
 
         if (c_.strcmp(key, "Type") == 0) {
             c_.free(@ptrCast(t_type));
-            t_type = c_.strdup(val.?);
-            if (!acwm_launch_str_ieq(val.?, "application")) t_skip = true;
+            t_type = c_.strdup(val);
+            if (!acwm_launch_str_ieq(val, "application")) t_skip = true;
         } else if (c_.strcmp(key, "Hidden") == 0 or c_.strcmp(key, "NoDisplay") == 0) {
-            if (acwm_launch_str_ieq(val.?, "true")) t_skip = true;
+            if (acwm_launch_str_ieq(val, "true")) t_skip = true;
         } else if (c_.strcmp(key, "Name") == 0) {
             c_.free(@ptrCast(t_name));
-            t_name = c_.strdup(val.?);
+            t_name = c_.strdup(val);
         } else if (c_.strcmp(key, "Comment") == 0) {
             c_.free(@ptrCast(t_comment));
-            t_comment = c_.strdup(val.?);
+            t_comment = c_.strdup(val);
         } else if (c_.strcmp(key, "GenericName") == 0) {
             c_.free(@ptrCast(t_generic));
-            t_generic = c_.strdup(val.?);
+            t_generic = c_.strdup(val);
         } else if (c_.strcmp(key, "Icon") == 0) {
             c_.free(@ptrCast(t_icon));
-            t_icon = c_.strdup(val.?);
+            t_icon = c_.strdup(val);
         } else if (c_.strcmp(key, "Exec") == 0) {
             c_.free(@ptrCast(t_exec));
-            t_exec = c_.strdup(val.?);
+            t_exec = c_.strdup(val);
         } else if (c_.strcmp(key, "TryExec") == 0) {
             c_.free(@ptrCast(t_tryexec));
-            t_tryexec = c_.strdup(val.?);
+            t_tryexec = c_.strdup(val);
         } else if (c_.strcmp(key, "StartupWMClass") == 0) {
             c_.free(@ptrCast(t_wmclass));
-            t_wmclass = c_.strdup(val.?);
+            t_wmclass = c_.strdup(val);
         } else if (c_.strcmp(key, "Terminal") == 0) {
-            t_terminal = acwm_launch_str_ieq(val.?, "true");
+            t_terminal = acwm_launch_str_ieq(val, "true");
         } else if (c_.strcmp(key, "OnlyShowIn") == 0) {
             t_onlyshow = true;
-            t_onlyshow_ok = acwm_launch_desktop_group_filter(val.?);
+            t_onlyshow_ok = acwm_launch_desktop_group_filter(val);
         } else if (c_.strcmp(key, "NotShowIn") == 0) {
             t_notshow = true;
-            t_notshow_hit = acwm_launch_desktop_group_filter(val.?);
+            t_notshow_hit = acwm_launch_desktop_group_filter(val);
         }
     }
 
-    if (t_skip or t_name == null or t_name.?[0] == 0 or t_exec == null or t_exec.?[0] == 0 or
+    if (t_skip or t_name == null or t_name[0] == 0 or t_exec == null or t_exec[0] == 0 or
         (t_onlyshow and !t_onlyshow_ok) or (t_notshow and t_notshow_hit)) return;
 
-    if (t_tryexec != null and t_tryexec.?[0] != 0) {
-        if (c_.strchr(t_tryexec.?, '/') != null) {
-            if (!acwm_launch_path_is_file(t_tryexec.?)) return;
-        } else if (c_.access(t_tryexec.?, c_.X_OK) != 0) return;
+    if (t_tryexec != null and t_tryexec[0] != 0) {
+        if (c_.strchr(t_tryexec, '/') != null) {
+            if (!acwm_launch_path_is_file(t_tryexec)) return;
+        } else if (c_.access(t_tryexec, c_.X_OK) != 0) return;
     }
 
-    if (acwm_launch_entry_dup(m.entries, m.entries_len, t_exec.?, t_name.?)) return;
+    if (acwm_launch_entry_dup(m.entries, m.entries_len, t_exec, t_name)) return;
 
     const e = acwm_launch_entry_new();
     if (e == null) return;
-    e.*.name = t_name.?;
+    e.*.name = t_name;
     t_name = null;
-    e.*.exec = t_exec.?;
+    e.*.exec = t_exec;
     t_exec = null;
     e.*.exec_path = c_.strdup(path);
-    e.*.icon = if (t_icon) |v| v else null;
+    e.*.icon = t_icon;
     t_icon = null;
-    const desc_src: [*c]const u8 = if (t_comment != null and t_comment.?[0] != 0)
-        t_comment.?
-    else if (t_generic != null and t_generic.?[0] != 0)
-        t_generic.?
+    const desc_src: [*c]const u8 = if (t_comment != null and t_comment[0] != 0)
+        t_comment
+    else if (t_generic != null and t_generic[0] != 0)
+        t_generic
     else
         "";
     e.*.desc = c_.strdup(desc_src);
     e.*.terminal = t_terminal;
 
-    acwm_launch_add_id(e, if (t_wmclass) |v| v else null);
+    acwm_launch_add_id(e, t_wmclass);
     acwm_launch_add_id(e, e.*.name);
 
     {
@@ -3628,7 +3632,6 @@ fn acwm_launch_exec_parse(exec: [*c]const u8, name: [*c]const u8, desktop_path: 
     const subst_path = if (desktop_path != null) std.mem.span(desktop_path) else "";
 
     var argv: std.ArrayList([*c]u8) = .empty;
-    defer argv.deinit(client_allocator);
 
     var i: usize = 0;
     while (i < text.len) {
@@ -3690,10 +3693,13 @@ fn acwm_launch_exec_parse(exec: [*c]const u8, name: [*c]const u8, desktop_path: 
 }
 
 fn finishArgv(argv: *std.ArrayList([*c]u8)) [*c][*c]u8 {
+    defer argv.deinit(client_allocator);
     if (argv.items.len == 0) return null;
-    const out = client_allocator.alloc([*c]u8, argv.items.len + 1) catch return null;
+    const out = client_allocator.alloc([*c]u8, argv.items.len + 1) catch {
+        for (argv.items) |item| free(@ptrCast(@alignCast(item)));
+        return null;
+    };
     @memcpy(out[0..argv.items.len], argv.items);
     out[argv.items.len] = null;
-    argv.deinit(client_allocator);
     return @ptrCast(out.ptr);
 }
