@@ -1018,3 +1018,68 @@ pub export var stub_sync_all_calls: c_int = 0;
 pub export fn bar_tray_sync_all() void {
     stub_sync_all_calls += 1;
 }
+
+// --- menu widget / dbusmenu stubs ---
+pub export var stub_menu_add_calls: c_int = 0;
+pub export fn menu_reset() void {}
+pub export fn menu_close() void {}
+pub export fn menu_is_open() bool {
+    return false;
+}
+pub export fn menu_generation() u64 {
+    return 0;
+}
+pub export fn menu_add_item(arg_parent: i32, arg_id: i64, arg_label: [*c]const u8, arg_enabled: bool, arg_visible: bool, arg_kind: u32, arg_toggle_type: u32, arg_toggle_state: i32) i32 {
+    _ = arg_parent;
+    _ = arg_id;
+    _ = arg_label;
+    _ = arg_enabled;
+    _ = arg_visible;
+    _ = arg_kind;
+    _ = arg_toggle_type;
+    _ = arg_toggle_state;
+    stub_menu_add_calls += 1;
+    return -1;
+}
+pub export fn menu_commit(arg_anchor_x: i32, arg_anchor_y: i32, arg_anchor_w: i32, arg_cb: ?*const fn (i64, ?*anyopaque) callconv(.c) void, arg_ud: ?*anyopaque) void {
+    _ = arg_anchor_x;
+    _ = arg_anchor_y;
+    _ = arg_anchor_w;
+    _ = arg_cb;
+    _ = arg_ud;
+}
+pub export fn sd_bus_message_new_method_call(arg_bus: ?*sd_bus, arg_ret: [*c]?*sd_bus_message, arg_dest: [*c]const u8, arg_path: [*c]const u8, arg_iface: [*c]const u8, arg_member: [*c]const u8) c_int {
+    _ = arg_bus;
+    _ = arg_ret;
+    _ = arg_dest;
+    _ = arg_path;
+    _ = arg_iface;
+    _ = arg_member;
+    return -1;
+}
+pub export fn sd_bus_message_unref(arg_m: ?*sd_bus_message) ?*sd_bus_message {
+    _ = arg_m;
+    return null;
+}
+pub export fn sd_bus_send(arg_bus: ?*sd_bus, arg_m: ?*sd_bus_message, arg_cookie: ?*u64) c_int {
+    _ = arg_bus;
+    _ = arg_m;
+    _ = arg_cookie;
+    return 0;
+}
+pub export fn sd_bus_message_peek_type(arg_m: ?*sd_bus_message, arg_t: ?*u8, arg_c: [*c][*c]const u8) c_int {
+    _ = arg_m;
+    _ = arg_t;
+    _ = arg_c;
+    return -1;
+}
+pub export fn monitor_at_point(arg_x: f64, arg_y: f64) ?*anyopaque {
+    _ = arg_x;
+    _ = arg_y;
+    return null;
+}
+pub export fn sd_bus_reply_method_return(arg_call: ?*sd_bus_message, arg_types: [*c]const u8) c_int {
+    _ = arg_call;
+    _ = arg_types;
+    return 0;
+}
