@@ -18,7 +18,29 @@ rustPlatform.buildRustPackage {
   inherit version;
 
   inherit src;
-  cargoLock.lockFile = "${src}/Cargo.lock";
+
+  # oo7 0.7.3 locks ashpd 0.14.2, whose RetrieveOptions deserializer rejects
+  # the empty options dictionary that Chromium/CEF and Flatpak apps send to
+  # the Secret portal ("missing field `token`"). ashpd 0.14.3 makes `token`
+  # optional. Keep the 0.7.3 pin (nixpkgs oo7-pam is 0.7.3) and patch only
+  # the locked dependency.
+  patches = [ ./oo7-ashpd-0.14.3.patch ];
+  cargoLock = {
+    lockFileContents = lib.replaceStrings
+      [
+        ''name = "ashpd"
+version = "0.14.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b2cdaefc3d7fbc3a90a868ae471cf8b35407b7186c95ffc63bb787cbd5cf9fa5"''
+      ]
+      [
+        ''name = "ashpd"
+version = "0.14.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b60a01f4fbcba6a522ec4d285893bd0ce36f5987a8b3bf636e6aeb2d2acdf8ac"''
+      ]
+      (builtins.readFile "${src}/Cargo.lock");
+  };
 
   # Only the session-side components; the client library and credential
   # helpers (cargo-credential, git-credential, python bindings) are nixpkgs'
